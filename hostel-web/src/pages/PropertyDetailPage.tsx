@@ -2,6 +2,11 @@ import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { toast } from "sonner";
 import {
+  ArrowUpDown, Bath, BedDouble, BookOpen, Building2, Cctv, CheckCircle2, ClipboardList, DoorClosed,
+  Droplets, Lock, Map as MapIcon, MapPin, ParkingCircle, Refrigerator, ShieldCheck, Snowflake,
+  Sparkles, UtensilsCrossed, WashingMachine, Wifi, Zap, type LucideIcon,
+} from "lucide-react";
+import {
   getHostels,
   fetchAllPages,
   publicRegisterTenant,
@@ -32,22 +37,43 @@ const resolveImageUrl = (url?: string | null): string | null => {
   return `${origin}${url.startsWith("/") ? "" : "/"}${url}`;
 };
 
-// Amenity icon lookup — falls back to a generic dot if the name isn't mapped.
-const AMENITY_ICON: Record<string, string> = {
-  Parking: "🅿️",
-  Refrigerator: "🧊",
-  "Power Backup": "🔌",
-  Almirah: "🚪",
-  "Bed Sheet": "🛏️",
-  CCTV: "📹",
-  "House Keeping": "🧹",
-  Bathroom: "🚿",
-  Wash: "🧺",
-  AC: "❄️",
-  Wifi: "📶",
-  Pillow: "🛌",
-  Lift: "🛗",
-  "Drinking Water": "💧",
+// Amenity icon lookup (real SVG icons instead of emojis).
+// Falls back to a check-circle if the name isn't mapped.
+const AMENITY_ICON: Record<string, LucideIcon> = {
+  Parking: ParkingCircle,
+  Refrigerator: Refrigerator,
+  "Power Backup": Zap,
+  Almirah: DoorClosed,
+  "Bed Sheet": BedDouble,
+  CCTV: Cctv,
+  "House Keeping": Sparkles,
+  Bathroom: Bath,
+  Wash: WashingMachine,
+  AC: Snowflake,
+  Wifi: Wifi,
+  Pillow: BedDouble,
+  Lift: ArrowUpDown,
+  "Drinking Water": Droplets,
+  // Amenities picked in the My Hostel form (see AMENITY_LABEL below).
+  "CCTV Surveillance": Cctv,
+  "Wi-Fi": Wifi,
+  "3-Time Meal Food": UtensilsCrossed,
+  "Parking Facility": ParkingCircle,
+  "24/7 Water Supply": Droplets,
+  "24/7 Security": ShieldCheck,
+  "Washing Machine": WashingMachine,
+  Housekeeping: Sparkles,
+  "Study Area": BookOpen,
+  "Attached Bathroom": Bath,
+  "Lift Facility": ArrowUpDown,
+};
+
+// Stored amenity keys -> display labels.
+const AMENITY_LABEL: Record<string, string> = {
+  CCTV: "CCTV Surveillance", WIFI: "Wi-Fi", MEALS: "3-Time Meal Food", PARKING: "Parking Facility",
+  WATER: "24/7 Water Supply", SECURITY: "24/7 Security", WASHING_MACHINE: "Washing Machine",
+  POWER_BACKUP: "Power Backup", HOUSEKEEPING: "Housekeeping", STUDY_AREA: "Study Area",
+  ATTACHED_BATHROOM: "Attached Bathroom", LIFT: "Lift Facility",
 };
 
 interface RoomType {
@@ -57,11 +83,14 @@ interface RoomType {
   availableBeds: number;
 }
 
+// Hostel plus the Google Maps link saved from the My Hostel form.
+type HostelWithMap = Hostel & { mapUrl?: string | null };
+
 export default function PropertyDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const [hostel, setHostel] = useState<Hostel | null>(null);
+  const [hostel, setHostel] = useState<HostelWithMap | null>(null);
   const [allHostels, setAllHostels] = useState<Hostel[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -125,6 +154,26 @@ export default function PropertyDetailPage() {
             }
           } catch (err) {
             console.error(`[PropertyDetailPage] getPublicRoomTypesForHostel(${match.id}) failed`, err);
+          }
+
+          // Description + amenities + map link entered in the My Hostel form.
+          try {
+            const res = await api.get(`/hostels/${match.id}/profile`);
+            const prof = res.data?.data;
+            if (!cancelled && prof) {
+              setHostel((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      description: prof.description || prev.description,
+                      amenities: ((prof.amenities as string[]) || []).map((k) => AMENITY_LABEL[k] ?? k),
+                      mapUrl: prof.mapUrl || prev.mapUrl || null,
+                    }
+                  : prev
+              );
+            }
+          } catch {
+            /* profile is optional */
           }
         } else {
           setNotFound(true);
@@ -205,6 +254,10 @@ export default function PropertyDetailPage() {
     [allHostels, id, hostel]
   );
 
+  // Only allow http(s) links so a bad value can never become a javascript: link.
+  const mapLink =
+    hostel?.mapUrl && /^https?:\/\//i.test(hostel.mapUrl) ? hostel.mapUrl : null;
+
   const handleRegisterSubmit = async (formData: FormData) => {
     try {
       const newTenant = await publicRegisterTenant(formData);
@@ -270,10 +323,10 @@ export default function PropertyDetailPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5 sm:gap-3.5 group" aria-label="Brindhavanam home">
             <div
-              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-xl text-indigo-600 shadow-sm group-hover:scale-105 transition-transform"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shadow-sm group-hover:scale-105 transition-transform"
               aria-hidden="true"
             >
-              🏢
+              <Building2 className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <span className="text-lg sm:text-2xl font-black tracking-tight text-slate-900">
               Brindha<span className="text-indigo-600">vanam</span>
@@ -374,9 +427,21 @@ export default function PropertyDetailPage() {
                   {hostel.name}
                 </h1>
                 {hostel.address && (
-                  <p className="text-sm text-indigo-700 font-semibold mt-1">
-                    <span aria-hidden="true">📍</span> {hostel.address}
+                  <p className="flex items-center gap-1.5 text-sm text-indigo-700 font-semibold mt-1">
+                    <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{hostel.address}</span>
                   </p>
+                )}
+                {/* Quick map link right under the address */}
+                {mapLink && (
+                  <a
+                    href={mapLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 mt-2 text-xs font-bold text-indigo-600 hover:text-indigo-500 hover:underline"
+                  >
+                    <MapIcon className="h-4 w-4 shrink-0" aria-hidden="true" /> View on Google Maps
+                  </a>
                 )}
               </div>
             </div>
@@ -384,7 +449,7 @@ export default function PropertyDetailPage() {
             {/* About */}
             <section aria-labelledby="about-heading">
               <h2 id="about-heading" className="text-sm sm:text-xs font-extrabold tracking-widest uppercase text-indigo-700 mb-2">
-                About the Property
+                About the Hostel
               </h2>
               <p className="text-[15px] sm:text-sm text-slate-600 leading-relaxed">
                 {hostel.description ||
@@ -441,15 +506,43 @@ export default function PropertyDetailPage() {
                   Amazing Amenities
                 </h2>
                 <ul className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-4">
-                  {hostel.amenities.map((a) => (
-                    <li key={a} className="flex items-center gap-2.5">
-                      <span className="text-base" aria-hidden="true">{AMENITY_ICON[a] || "•"}</span>
-                      <span className="text-xs font-semibold text-slate-600">
-                        {a}
-                      </span>
-                    </li>
-                  ))}
+                  {hostel.amenities.map((a) => {
+                    const Icon = AMENITY_ICON[a] ?? CheckCircle2;
+                    return (
+                      <li key={a} className="flex items-center gap-2.5">
+                        <Icon className="h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
+                        <span className="text-xs font-semibold text-slate-600">
+                          {a}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
+              </section>
+            )}
+
+            {/* Location */}
+            {(hostel.address || mapLink) && (
+              <section aria-labelledby="location-heading">
+                <h2 id="location-heading" className="text-sm sm:text-xs font-extrabold tracking-widest uppercase text-indigo-700 mb-4">
+                  Location
+                </h2>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-slate-200 bg-white">
+                  <p className="flex items-start gap-2 text-sm text-slate-600">
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
+                    <span>{[hostel.address, hostel.city].filter(Boolean).join(", ")}</span>
+                  </p>
+                  {mapLink && (
+                    <a
+                      href={mapLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                    >
+                      <MapIcon className="h-4 w-4 shrink-0" aria-hidden="true" /> Open in Google Maps
+                    </a>
+                  )}
+                </div>
               </section>
             )}
 
@@ -562,8 +655,8 @@ export default function PropertyDetailPage() {
 
               {/* Pre-Register */}
               <div className="p-3 sm:p-6">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-700 mb-5">
-                  <span aria-hidden="true">📝</span> Pre-Register
+                <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-700 mb-5">
+                  <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" /> Pre-Register
                 </h2>
                 <PublicRegisterForm
                   hostelName={hostel.name}
@@ -574,8 +667,8 @@ export default function PropertyDetailPage() {
               </div>
             </div>
 
-            <p className="text-xs sm:text-[10px] text-slate-600 text-center mt-4">
-              <span aria-hidden="true">🔒</span> All submitted data is encrypted and processed securely.
+            <p className="flex items-center justify-center gap-1.5 text-xs sm:text-[10px] text-slate-600 text-center mt-4">
+              <Lock className="h-3 w-3 shrink-0" aria-hidden="true" /> All submitted data is encrypted and processed securely.
             </p>
           </aside>
         </div>

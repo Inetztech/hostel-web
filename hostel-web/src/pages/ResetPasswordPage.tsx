@@ -569,7 +569,7 @@ export default function ResetPasswordPage() {
           </div>
 
           <div className="pg-brand">
-            <div className="pg-brand-tag">PG Hostel Management</div>
+            <div className="pg-brand-tag">Managed Residences</div>
             <h1>
               Brindha<em>vanam</em>
             </h1>
@@ -688,7 +688,7 @@ export default function ResetPasswordPage() {
             </div>
 
             <div className="form-footer">
-              <strong>Brindhavanam PG Hostel</strong> &nbsp;·&nbsp; &copy; {new Date().getFullYear()}
+              <strong>ZayoStays Managed Residences</strong> &nbsp;·&nbsp; &copy; {new Date().getFullYear()}
             </div>
           </div>
         </div>

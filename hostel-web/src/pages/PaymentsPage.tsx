@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/table";
 import {
   CreditCard, Upload, CheckCircle2, XCircle, Clock, ImageIcon, IndianRupee, History,
-  ChevronLeft, ChevronRight, Receipt as ReceiptIcon, Download, Building2,
+  ChevronLeft, ChevronRight, Receipt as ReceiptIcon, Download, Building2, Search, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { jsPDF } from "jspdf";
@@ -607,6 +607,8 @@ const TenantPayments = () => {
 };
 
 const PAGE_SIZE = 10;
+// Used only while a search / branch filter is active (one request, cached in state).
+const FULL_SIZE = 2000;
 
 const ApproverPayments = () => {
   const [tab, setTab] = useState<"pending" | "all">("pending");
@@ -625,13 +627,29 @@ const ApproverPayments = () => {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<PaymentTransaction | null>(null);
 
+  // Search (tenant name) + branch filter. They work on the FULL list so every
+  // transaction is searched, not just the 10 rows of the current page.
+  const [search, setSearch] = useState("");
+  const [branchFilter, setBranchFilter] = useState("ALL");
+  const [fullAll, setFullAll] = useState<PaymentTransaction[]>([]);
+  const [fullLoaded, setFullLoaded] = useState(false);
+  const [filterPage, setFilterPage] = useState(0);
+
   const load = async (pPage = pendingPage, aPage = allPage) => {
     setLoading(true);
 
-    const [pendingResult, allResult] = await Promise.allSettled([
+    const [pendingResult, allResult, fullResult] = await Promise.allSettled([
       fetchPendingPayments(pPage, PAGE_SIZE),
       fetchAllPayments(aPage, PAGE_SIZE),
+      fetchAllPayments(0, FULL_SIZE),
     ]);
+
+    if (fullResult.status === "fulfilled") {
+      setFullAll(fullResult.value.content);
+      setFullLoaded(true);
+    } else {
+      console.error("Failed to load full payment list:", fullResult.reason);
+    }
 
     if (pendingResult.status === "fulfilled") {
       setPending(pendingResult.value.content);
@@ -683,14 +701,66 @@ const ApproverPayments = () => {
     }
   };
 
-  const rows = tab === "pending" ? pending : all;
-  const total = tab === "pending" ? pendingTotal : allTotal;
-  const currentPage = tab === "pending" ? pendingPage : allPage;
+  const filtersActive = search.trim() !== "" || branchFilter !== "ALL";
+
+  // Branch dropdown options come from every transaction we know about.
+  const branchOptions = useMemo(() => {
+    const names = new Set<string>();
+    [...fullAll, ...all, ...pending].forEach((r) => {
+      if (r.branchName) names.add(r.branchName);
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [fullAll, all, pending]);
+
+  const filteredAll = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return fullAll
+      .filter(
+        (r) =>
+          (branchFilter === "ALL" || r.branchName === branchFilter) &&
+          (!q || (r.tenantName ?? "").toLowerCase().includes(q))
+      )
+      // Tenant name A → Z, then room number in order (G2 before G10, 101 before 204),
+      // and the newest payment first for the same tenant + room.
+      .sort(
+        (a, b) =>
+          (a.tenantName ?? "").localeCompare(b.tenantName ?? "", undefined, { sensitivity: "base" }) ||
+          String(a.roomNumber ?? "").localeCompare(String(b.roomNumber ?? ""), undefined, {
+            numeric: true,
+            sensitivity: "base",
+          }) ||
+          String(b.submittedAt).localeCompare(String(a.submittedAt))
+      );
+  }, [fullAll, search, branchFilter]);
+
+  const filteredPending = useMemo(
+    () => filteredAll.filter((r) => r.status === "PENDING_VERIFICATION"),
+    [filteredAll]
+  );
+
+  // The sorted / filtered view works on the full list once it has loaded; until
+  // then (or if that request failed) the plain server-paged list is shown.
+  const useFull = filtersActive || fullLoaded;
+
+  // Back to the first page whenever the filter or tab changes.
+  useEffect(() => { setFilterPage(0); }, [search, branchFilter, tab]);
+
+  const pendingCount = useFull ? filteredPending.length : pendingTotal;
+  const allCount = useFull ? filteredAll.length : allTotal;
+
+  const filteredList = tab === "pending" ? filteredPending : filteredAll;
+  const rows = useFull
+    ? filteredList.slice(filterPage * PAGE_SIZE, (filterPage + 1) * PAGE_SIZE)
+    : tab === "pending" ? pending : all;
+  const total = useFull ? filteredList.length : tab === "pending" ? pendingTotal : allTotal;
+  const currentPage = useFull ? filterPage : tab === "pending" ? pendingPage : allPage;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const goToPage = (p: number) => {
     const clamped = Math.min(Math.max(p, 0), totalPages - 1);
-    if (tab === "pending") {
+    if (useFull) {
+      setFilterPage(clamped);
+    } else if (tab === "pending") {
       setPendingPage(clamped);
       load(clamped, allPage);
     } else {
@@ -716,7 +786,7 @@ const ApproverPayments = () => {
             aria-pressed={tab === "pending"}
             onClick={() => setTab("pending")}
           >
-            Pending ({pendingTotal})
+            Pending ({pendingCount})
           </Button>
           <Button
             variant={tab === "all" ? "default" : "outline"}
@@ -725,13 +795,51 @@ const ApproverPayments = () => {
             aria-pressed={tab === "all"}
             onClick={() => setTab("all")}
           >
-            All Transactions ({allTotal})
+            All Transactions ({allCount})
           </Button>
         </div>
       </div>
 
+      <div className="payment-filters flex flex-wrap items-center gap-3 mb-4">
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+          <Input
+            aria-label="Search by tenant name"
+            placeholder="Search tenant name…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="rounded-xl bg-white pl-9"
+          />
+        </div>
+
+        <Select value={branchFilter} onValueChange={setBranchFilter}>
+          <SelectTrigger aria-label="Filter by branch" className="w-full sm:w-64 rounded-xl bg-white">
+            <SelectValue placeholder="All Branches" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All Branches</SelectItem>
+            {branchOptions.map((b) => (
+              <SelectItem key={b} value={b}>{b}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {filtersActive && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1 rounded-xl text-slate-600"
+            onClick={() => { setSearch(""); setBranchFilter("ALL"); }}
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" /> Clear filters
+          </Button>
+        )}
+      </div>
+
       <Card className="p-0 overflow-hidden rounded-[24px]">
-        <Table className="[&_th]:text-center [&_td]:text-center [&_th]:align-middle [&_td]:align-middle [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
+        {/* Fits the card without a horizontal scroll: long cells (branch name,
+            period, status notes) wrap instead of forcing one line, with tighter padding. */}
+        <Table className="[&_th]:text-center [&_td]:text-center [&_th]:align-middle [&_td]:align-middle [&_th]:px-3 [&_td]:px-3 [&_th]:whitespace-normal [&_td]:whitespace-normal [&_td]:break-words">
           <TableHeader>
             <TableRow>
               <TableHead>Tenant</TableHead>
@@ -750,16 +858,18 @@ const ApproverPayments = () => {
               <TableRow><TableCell colSpan={9} className="text-center text-slate-600 py-8">Loading…</TableCell></TableRow>
             ) : rows.length === 0 ? (
               <TableRow><TableCell colSpan={9} className="text-center text-slate-600 py-8">
-                {tab === "pending" ? "No payments awaiting verification" : "No transactions yet"}
+                {filtersActive
+                  ? "No transactions match your search / branch filter"
+                  : tab === "pending" ? "No payments awaiting verification" : "No transactions yet"}
               </TableCell></TableRow>
             ) : rows.map((r) => (
               <TableRow key={r.id}>
                 <TableCell className="font-medium">{r.tenantName}</TableCell>
                 <TableCell className="text-slate-600">{r.roomNumber ?? "—"}{r.branchName ? ` · ${r.branchName}` : ""}</TableCell>
                 <TableCell>{r.rentId == null ? "Previous Pending Amount" : `${MONTHS[r.rentMonth - 1]} ${r.rentYear}`}</TableCell>
-                <TableCell className="font-semibold">{fmt(r.amount)}</TableCell>
+                <TableCell className="font-semibold whitespace-nowrap">{fmt(r.amount)}</TableCell>
                 <TableCell>{r.paymentMode}</TableCell>
-                <TableCell className="font-mono text-xs">{r.transactionId || "—"}</TableCell>
+                <TableCell className="font-mono text-xs break-all">{r.transactionId || "—"}</TableCell>
                 <TableCell><ProofThumb path={r.proofDocument} /></TableCell>
                 <TableCell>
                   <StatusPill status={r.status} />
@@ -772,7 +882,7 @@ const ApproverPayments = () => {
                 </TableCell>
                 <TableCell className="text-center">
                   {tab === "pending" ? (
-                    <div className="flex items-center justify-center gap-2">
+                    <div className="flex flex-wrap items-center justify-center gap-2">
                       {/* A11Y: emerald-600 with white text is below 4.5:1;
                           emerald-700 passes. */}
                       <Button

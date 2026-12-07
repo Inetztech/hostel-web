@@ -1485,6 +1485,10 @@ export interface HostelAdmin {
   image?: string | null;
   gallery?: string[];
   images?: HostelImageDTO[];
+  description?: string | null;
+  hostelCategory?: "LADIES" | "GENTS" | "CO_LIVING" | null;
+  mapUrl?: string | null;
+  amenities?: string[];
 }
 
 export interface HostelAdminRequest {
@@ -1499,6 +1503,10 @@ export interface HostelAdminRequest {
   adminPhone: string;
   adminEmail: string;
   adminPassword?: string;
+  description?: string;
+  hostelCategory?: string;   // "" allowed
+  mapUrl?: string;           // "" allowed
+  amenities?: string;        // comma separated, e.g. "WIFI,CCTV"
 }
 
 export interface HostelAdminPageResponse {
@@ -1825,6 +1833,8 @@ export interface Rent {
   paymentStatus: PaymentStatus;
   paymentMode: PaymentMode | null;
   paymentDate: string | null;
+  advanceAmount?: number;
+  registrationFeeAmount?: number;
 }
 
 export const DEFAULT_EB_RATE = 13;

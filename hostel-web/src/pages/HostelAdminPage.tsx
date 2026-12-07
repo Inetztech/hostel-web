@@ -14,6 +14,12 @@
 // import type { RentBillingMode } from "@/lib/rentCycle";
 // import BusinessModelRentBilling, { RENT_CYCLE_OPTIONS } from "@/components/BusinessModelRentBilling";
 // import AdminPermissionsDrawer from "@/components/AdminPermissionsDrawer";
+// import { usePendingUpgradeRequests, PendingRequestRow } from "@/components/HostelUpgradeRequests";
+// // Hostel profile (type, Google Maps link, description, amenities) — shared form block.
+// import HostelProfileFields, {
+//   HostelProfileForm, emptyProfile, toProfileForm, validateProfile, profilePayload,
+//   categoryLabel, HOSTEL_AMENITIES,
+// } from "@/components/HostelProfileFields";
 // import { Button } from "@/components/ui/button";
 // import { Input } from "@/components/ui/input";
 // import {
@@ -32,7 +38,7 @@
 //   Building2, Users, Download, Filter, Plus, Pencil, Trash2, Eye, MoreVertical,
 //   Search, ChevronRight, ChevronLeft, ChevronDown, RefreshCw, ShieldCheck, ShieldOff,
 //   Wallet, FileText, CheckCircle2, PauseCircle, Ban, User, FileUp, BedDouble,
-//   Image as ImageIcon, X as XIcon, Zap, Info,
+//   Image as ImageIcon, X as XIcon, Zap, Info, MapPinned,
 // } from "lucide-react";
 
 // /* ------------------------------------------------------------------ */
@@ -226,6 +232,7 @@
 //   adminName: string; adminPhone: string; adminEmail: string;
 //   photos: File[]; // hostel gallery images (min MIN_HOSTEL_PHOTOS on create)
 //   bm: BusinessModelForm; // property type + rent cycle / EB / rent due configuration
+//   profile: HostelProfileForm; // type + Google Maps link + description + amenities
 // }
 
 // const EMPTY_FORM: CombinedForm = {
@@ -235,6 +242,7 @@
 //   adminName: "", adminPhone: "", adminEmail: "",
 //   photos: [],
 //   bm: { ...EMPTY_BM },
+//   profile: emptyProfile(),
 // };
 
 // interface EditCombinedForm extends CombinedForm {
@@ -801,6 +809,9 @@
 
 //   useEffect(() => { loadData(); }, [loadData]);
 
+//   // Customer upgrade requests awaiting Accept / Reject (shown at the top of the list).
+//   const up = usePendingUpgradeRequests(() => loadData(true));
+
 //   // Re-fetch branch / room / bed / tenant counts when the user returns to this
 //   // tab or window (e.g. after an admin has added branches or tenants elsewhere).
 //   useEffect(() => {
@@ -847,11 +858,18 @@
 //     return true;
 //   });
 
+//   const q = searchTerm.trim().toLowerCase();
+//   const visiblePending = (statusFilter === "All Status" || statusFilter === "Pending")
+//     ? up.pending.filter((r) =>
+//         (!q || [r.hostelName, r.ownerName, r.customerName ?? "", r.customerEmail ?? ""].some((s) => s.toLowerCase().includes(q))) &&
+//         (cityFilter === "All Cities" || r.city === cityFilter))
+//     : [];
+
 //   const totalItems = filteredHostels.length;
 //   const totalPages = Math.ceil(totalItems / pageSize) || 1;
 //   const paginatedHostels = filteredHostels.slice((page - 1) * pageSize, page * pageSize);
 
-//   const cities = Array.from(new Set(enrichedHostels.map(h => h.city).filter(c => c && c !== "—")));
+//   const cities = Array.from(new Set([...enrichedHostels.map(h => h.city), ...up.pending.map(r => r.city)].filter(c => c && c !== "—")));
 
 //   const handleExport = useCallback(() => {
 //     if (filteredHostels.length === 0) {
@@ -859,7 +877,7 @@
 //       return;
 //     }
 //     const headers = [
-//       "Hostel Name", "Address", "City", "Price/Bed", "Duration (Months)", "Bed Capacity", "Total Beds", "Total Price",
+//       "Hostel Name", "Address", "City", "Hostel Type", "Price/Bed", "Duration (Months)", "Bed Capacity", "Total Beds", "Total Price",
 //       "Admin Name", "Admin Email", "Admin Phone", "Admin Active",
 //       "Status", "Branches", "Tenants", "Rooms", "Occupied Beds",
 //     ];
@@ -867,6 +885,7 @@
 //       h.name,
 //       h.address || "",
 //       h.city === "—" ? "" : h.city,
+//       categoryLabel(h.hostelCategory),
 //       h.bedPrice,
 //       h.durationMonths,
 //       h.capacityBeds,
@@ -888,7 +907,7 @@
 //   }, [filteredHostels]);
 
 //   const openAdd = () => {
-//     setForm({ ...EMPTY_FORM, bm: { ...EMPTY_BM } });
+//     setForm({ ...EMPTY_FORM, bm: { ...EMPTY_BM }, profile: emptyProfile() });
 //     setAddOpen(true);
 //   };
 
@@ -907,6 +926,9 @@
 //       toast.error(`Please add at least ${MIN_HOSTEL_PHOTOS} hostel photos`);
 //       return;
 //     }
+//     // Hostel type is required for new hostels; map link + description are validated if given.
+//     const profileError = validateProfile(form.profile, true);
+//     if (profileError) { toast.error(profileError); return; }
 //     const bmError = validateBm(form.bm);
 //     if (bmError) { toast.error(bmError); return; }
 
@@ -918,6 +940,7 @@
 //         bedPrice: Number(form.bedPrice),
 //         adminName: form.adminName, adminPhone: form.adminPhone,
 //         adminEmail: form.adminEmail,
+//         ...profilePayload(form.profile),
 //       }, form.document);
 //       const created = await createHostelWithAdmin(payload);
 //       const createdId = (created as any).id as number;
@@ -936,7 +959,7 @@
 //       }
 
 //       toast.success("Hostel created — login details emailed to the admin");
-//       setForm({ ...EMPTY_FORM, bm: { ...EMPTY_BM } });
+//       setForm({ ...EMPTY_FORM, bm: { ...EMPTY_BM }, profile: emptyProfile() });
 //       setAddOpen(false);
 //       loadData();
 //     } catch (e: any) { err(e, "Create failed"); }
@@ -955,6 +978,7 @@
 //       adminPassword: "",
 //       photos: [],
 //       bm: { ...EMPTY_BM },
+//       profile: toProfileForm(h),
 //     });
 //     setEditOpen(true);
 
@@ -997,6 +1021,10 @@
 //       return;
 //     }
 
+//     // Hostel type is optional on edit (older hostels have none).
+//     const profileError = validateProfile(editForm.profile, false);
+//     if (profileError) { toast.error(profileError); return; }
+
 //     // Only validate/save the business model if it was loaded successfully.
 //     if (bmLoaded) {
 //       const bmError = validateBm(editForm.bm);
@@ -1012,6 +1040,7 @@
 //         adminName: editForm.adminName, adminPhone: editForm.adminPhone,
 //         adminEmail: editForm.adminEmail,
 //         adminPassword: editForm.adminPassword || undefined,
+//         ...profilePayload(editForm.profile),
 //       }, editForm.document);
 //       await updateHostelWithAdmin(editHostel.id, payload);
 
@@ -1387,7 +1416,7 @@
 //                     </button>
 //                   </DropdownMenuTrigger>
 //                   <DropdownMenuContent>
-//                     {["All Status", "Active", "Inactive", "Suspended"].map(s => (
+//                     {["All Status", "Pending", "Active", "Inactive", "Suspended"].map(s => (
 //                       <DropdownMenuItem key={s} onClick={() => { setStatusFilter(s); setPage(1); }}>{s}</DropdownMenuItem>
 //                     ))}
 //                   </DropdownMenuContent>
@@ -1439,14 +1468,19 @@
 //                       Loading hostels...
 //                     </td>
 //                   </tr>
-//                 ) : paginatedHostels.length === 0 ? (
+//                 ) : paginatedHostels.length === 0 && visiblePending.length === 0 ? (
 //                   <tr>
 //                     <td colSpan={7} style={{ textAlign: "center", padding: 32, color: C.muted }}>
 //                       No hostels found matching your criteria.
 //                     </td>
 //                   </tr>
 //                 ) : (
-//                   paginatedHostels.map((h, idx) => {
+//                   <>
+//                   {page === 1 && visiblePending.map((r) => (
+//                     <PendingRequestRow key={`req-${r.id}`} r={r}
+//                       onAccept={() => up.openApprove(r)} onReject={() => up.openReject(r)} />
+//                   ))}
+//                   {paginatedHostels.map((h, idx) => {
 //                     const iconBg = ["#eff6ff", "#f0fdf4", "#fef3c7"][idx % 3];
 //                     const iconColor = ["#2563eb", "#16a34a", "#d97706"][idx % 3];
 //                     return (
@@ -1458,7 +1492,10 @@
 //                             </div>
 //                             <div>
 //                               <div className="h-cell-name">{h.name}</div>
-//                               <div className="h-cell-sub">{h.city} • {h.address}</div>
+//                               <div className="h-cell-sub">
+//                                 {h.city} • {h.address}
+//                                 {h.hostelCategory ? ` • ${categoryLabel(h.hostelCategory)}` : ""}
+//                               </div>
 //                             </div>
 //                           </div>
 //                         </td>
@@ -1568,7 +1605,8 @@
 //                         </td>
 //                       </tr>
 //                     );
-//                   })
+//                   })}
+//                   </>
 //                 )}
 //               </tbody>
 //             </table>
@@ -1661,6 +1699,50 @@
 //                 <span className="h-view-label">Assigned Admin</span>
 //                 <span className="h-view-value">{viewHostel.adminName || "None"} ({viewHostel.adminEmail || "N/A"})</span>
 //               </div>
+//               {viewHostel.hostelCategory && (
+//                 <div className="h-view-row">
+//                   <span className="h-view-label">Hostel Type</span>
+//                   <span className="h-view-value">{categoryLabel(viewHostel.hostelCategory)}</span>
+//                 </div>
+//               )}
+//               {viewHostel.mapUrl && /^https?:\/\//i.test(viewHostel.mapUrl) && (
+//                 <div className="h-view-row">
+//                   <span className="h-view-label">Location</span>
+//                   <a
+//                     href={viewHostel.mapUrl}
+//                     target="_blank"
+//                     rel="noopener noreferrer"
+//                     className="h-view-doc-link"
+//                   >
+//                     <MapPinned size={14} aria-hidden="true" /> View on Google Maps
+//                   </a>
+//                 </div>
+//               )}
+//               {viewHostel.description && (
+//                 <div className="h-view-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+//                   <span className="h-view-label">Description</span>
+//                   <span className="h-view-value" style={{ whiteSpace: "pre-line" }}>{viewHostel.description}</span>
+//                 </div>
+//               )}
+//               {(viewHostel.amenities?.length ?? 0) > 0 && (
+//                 <div className="h-view-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
+//                   <span className="h-view-label">Amenities</span>
+//                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+//                     {HOSTEL_AMENITIES.filter(a => viewHostel.amenities!.includes(a.key)).map(({ key, label, icon: Icon }) => (
+//                       <span
+//                         key={key}
+//                         style={{
+//                           display: "inline-flex", alignItems: "center", gap: 4,
+//                           fontSize: 11.5, fontWeight: 600, color: "#1d4ed8",
+//                           background: "#eff6ff", padding: "3px 10px", borderRadius: 999,
+//                         }}
+//                       >
+//                         <Icon size={12} aria-hidden="true" /> {label}
+//                       </span>
+//                     ))}
+//                   </div>
+//                 </div>
+//               )}
 //               {viewHostel.documentUrl && (
 //                 <div className="h-view-row">
 //                   <span className="h-view-label">Registration Document</span>
@@ -1837,6 +1919,15 @@
 //               </div>
 //             </div>
 //           </div>
+
+//           {/* Hostel Profile (full width): type, Google Maps link, description, amenities */}
+//           <HostelProfileFields
+//             idPrefix="add-profile"
+//             value={form.profile}
+//             onChange={(profile) => setForm(p => ({ ...p, profile }))}
+//             disabled={submitting}
+//             requireCategory
+//           />
 
 //           {/* Business Model (full width) */}
 //           <BusinessModelFields
@@ -2042,6 +2133,14 @@
 //             </div>
 //           </div>
 
+//           {/* Hostel Profile (full width): type, Google Maps link, description, amenities */}
+//           <HostelProfileFields
+//             idPrefix="edit-profile"
+//             value={editForm.profile}
+//             onChange={(profile) => setEditForm(p => ({ ...p, profile }))}
+//             disabled={submitting}
+//           />
+
 //           {/* Business Model (full width) — disabled until loaded */}
 //           <BusinessModelFields
 //             idPrefix="edit-bm"
@@ -2064,6 +2163,8 @@
 //         </DialogContent>
 //       </Dialog>
 
+//       {up.dialogs}
+
 //       <AdminPermissionsDrawer
 //         open={!!permHostel}
 //         onOpenChange={(o) => { if (!o) setPermHostel(null); }}
@@ -2075,7 +2176,6 @@
 // };
 
 // export default HostelAdminPage;
-
 
 
 
@@ -2214,6 +2314,12 @@ import type { RentBillingMode } from "@/lib/rentCycle";
 import BusinessModelRentBilling, { RENT_CYCLE_OPTIONS } from "@/components/BusinessModelRentBilling";
 import AdminPermissionsDrawer from "@/components/AdminPermissionsDrawer";
 import { usePendingUpgradeRequests, PendingRequestRow } from "@/components/HostelUpgradeRequests";
+// Hostel profile — page 1: type + Google Maps link + description.  page 2: amenities.
+import HostelProfileFields, {
+  HostelAmenitiesFields,
+  HostelProfileForm, emptyProfile, toProfileForm, validateProfile, profilePayload,
+  categoryLabel, HOSTEL_AMENITIES,
+} from "@/components/HostelProfileFields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -2232,7 +2338,7 @@ import {
   Building2, Users, Download, Filter, Plus, Pencil, Trash2, Eye, MoreVertical,
   Search, ChevronRight, ChevronLeft, ChevronDown, RefreshCw, ShieldCheck, ShieldOff,
   Wallet, FileText, CheckCircle2, PauseCircle, Ban, User, FileUp, BedDouble,
-  Image as ImageIcon, X as XIcon, Zap, Info,
+  Image as ImageIcon, X as XIcon, Zap, Info, MapPinned, Check,
 } from "lucide-react";
 
 /* ------------------------------------------------------------------ */
@@ -2250,6 +2356,16 @@ const C = {
 
 // Minimum number of hostel gallery photos required when creating a hostel.
 const MIN_HOSTEL_PHOTOS = 5;
+
+// Add / Edit hostel is a two-page form.
+//   Page 1 → Hostel Details, Hostel Images, Admin Information, Document Attachment,
+//            Hostel Profile (type, Google Maps Link, About the Hostel)
+//   Page 2 → Facilities & Amenities, Business Model
+type FormStep = 1 | 2;
+const FORM_STEPS: { id: FormStep; label: string; hint: string }[] = [
+  { id: 1, label: "Hostel & Admin",        hint: "Details, admin, images, profile" },
+  { id: 2, label: "Amenities & Business",  hint: "Facilities and business model" },
+];
 
 /* ------------------------------------------------------------------ */
 /* Business Model (Property Type → Rent Cycle / EB / Rent Due) — helpers */
@@ -2426,6 +2542,7 @@ interface CombinedForm {
   adminName: string; adminPhone: string; adminEmail: string;
   photos: File[]; // hostel gallery images (min MIN_HOSTEL_PHOTOS on create)
   bm: BusinessModelForm; // property type + rent cycle / EB / rent due configuration
+  profile: HostelProfileForm; // type + Google Maps link + description + amenities
 }
 
 const EMPTY_FORM: CombinedForm = {
@@ -2435,6 +2552,7 @@ const EMPTY_FORM: CombinedForm = {
   adminName: "", adminPhone: "", adminEmail: "",
   photos: [],
   bm: { ...EMPTY_BM },
+  profile: emptyProfile(),
 };
 
 interface EditCombinedForm extends CombinedForm {
@@ -2482,13 +2600,13 @@ const resolveDocumentUrl = (url?: string | null): string | null => {
 function PriceBadge({ bedPrice }: { bedPrice: number }) {
   if (!bedPrice) {
     return (
-      <span style={{ fontSize: 12, fontWeight: 600, color: C.subtle, background: "#f1f5f9", padding: "4px 10px", borderRadius: 6 }}>
+      <span style={{ fontSize: 12, fontWeight: 600, color: C.subtle, background: "#f1f5f9", padding: "4px 10px", borderRadius: 6, whiteSpace: "nowrap", display: "inline-block" }}>
         No Price Set
       </span>
     );
   }
   return (
-    <span style={{ fontSize: 12, fontWeight: 600, color: C.success, background: "#f0fdf4", padding: "4px 10px", borderRadius: 6 }}>
+    <span style={{ fontSize: 12, fontWeight: 600, color: C.success, background: "#f0fdf4", padding: "4px 10px", borderRadius: 6, whiteSpace: "nowrap", display: "inline-block" }}>
       {formatINR(bedPrice)}/bed
     </span>
   );
@@ -2684,6 +2802,41 @@ function HostelPhotosPicker({
         </div>
       )}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Two-page form: step indicator                                       */
+/* ------------------------------------------------------------------ */
+function FormStepper({ step, onStepClick }: { step: FormStep; onStepClick?: (s: FormStep) => void }) {
+  return (
+    <ol className="h-steps" aria-label="Form progress">
+      {FORM_STEPS.map((s, i) => {
+        const done = step > s.id;
+        const current = step === s.id;
+        // Going back is always allowed; going forward goes through the Next button (so page 1 gets validated).
+        const clickable = !!onStepClick && s.id < step;
+        return (
+          <li key={s.id} className="h-step-item" aria-current={current ? "step" : undefined}>
+            <button
+              type="button"
+              className={`h-step ${current ? "current" : ""} ${done ? "done" : ""}`}
+              disabled={!clickable}
+              onClick={() => clickable && onStepClick!(s.id)}
+            >
+              <span className="h-step-dot" aria-hidden="true">
+                {done ? <Check size={12} /> : s.id}
+              </span>
+              <span className="h-step-text">
+                <span className="h-step-label">Page {s.id} · {s.label}</span>
+                <span className="h-step-hint">{s.hint}</span>
+              </span>
+            </button>
+            {i < FORM_STEPS.length - 1 && <span className="h-step-line" aria-hidden="true" />}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -2967,6 +3120,12 @@ const HostelAdminPage = () => {
   const [editForm, setEditForm] = useState<EditCombinedForm>(EMPTY_EDIT_FORM);
   const [submitting, setSubmitting] = useState(false);
 
+  // Two-page form state (1 = hostel/admin/profile, 2 = amenities + business model).
+  const [addStep, setAddStep] = useState<FormStep>(1);
+  const [editStep, setEditStep] = useState<FormStep>(1);
+  const addDialogRef = useRef<HTMLDivElement>(null);
+  const editDialogRef = useRef<HTMLDivElement>(null);
+
   // Edit modal: the business model is fetched separately when the modal opens.
   // `bmLoaded` guards against overwriting a saved model with defaults if the fetch fails.
   const [bmLoading, setBmLoading] = useState(false);
@@ -2980,6 +3139,10 @@ const HostelAdminPage = () => {
 
   const err = (e: any, fallback: string) =>
     toast.error(e?.response?.data?.message || e?.message || fallback);
+
+  // Scroll the dialog back to the top whenever the user moves between pages.
+  useEffect(() => { addDialogRef.current?.scrollTo?.({ top: 0 }); }, [addStep]);
+  useEffect(() => { editDialogRef.current?.scrollTo?.({ top: 0 }); }, [editStep]);
 
   // `silent` = background refresh: no full-table loading state and no error toast,
   // so counts can be re-fetched without flicker.
@@ -3069,7 +3232,7 @@ const HostelAdminPage = () => {
       return;
     }
     const headers = [
-      "Hostel Name", "Address", "City", "Price/Bed", "Duration (Months)", "Bed Capacity", "Total Beds", "Total Price",
+      "Hostel Name", "Address", "City", "Hostel Type", "Price/Bed", "Duration (Months)", "Bed Capacity", "Total Beds", "Total Price",
       "Admin Name", "Admin Email", "Admin Phone", "Admin Active",
       "Status", "Branches", "Tenants", "Rooms", "Occupied Beds",
     ];
@@ -3077,6 +3240,7 @@ const HostelAdminPage = () => {
       h.name,
       h.address || "",
       h.city === "—" ? "" : h.city,
+      categoryLabel(h.hostelCategory),
       h.bedPrice,
       h.durationMonths,
       h.capacityBeds,
@@ -3097,26 +3261,44 @@ const HostelAdminPage = () => {
     toast.success(`Exported ${filteredHostels.length} hostel${filteredHostels.length === 1 ? "" : "s"}`);
   }, [filteredHostels]);
 
+  /* ---------------------------------------------------------------- */
+  /* ADD                                                               */
+  /* ---------------------------------------------------------------- */
   const openAdd = () => {
-    setForm({ ...EMPTY_FORM, bm: { ...EMPTY_BM } });
+    setForm({ ...EMPTY_FORM, bm: { ...EMPTY_BM }, profile: emptyProfile() });
+    setAddStep(1);
     setAddOpen(true);
   };
 
-  const handleAdd = async () => {
-    if (!form.name.trim())         { toast.error("Hostel name required"); return; }
-    if (!form.address.trim())      { toast.error("Address required"); return; }
-    if (!form.city.trim())         { toast.error("City required"); return; }
-    if (!form.totalBeds || Number(form.totalBeds) <= 0) { toast.error("Total beds required"); return; }
-    if (!form.duration)            { toast.error("Duration required"); return; }
-    if (!form.bedPrice || Number(form.bedPrice) <= 0) { toast.error("Price per bed is required"); return; }
-    if (!form.adminName.trim())    { toast.error("Admin name required"); return; }
-    if (!/^\d{10}$/.test(form.adminPhone)) { toast.error("Admin phone must be 10 digits"); return; }
-    if (!form.adminEmail.trim())   { toast.error("Admin email required"); return; }
+  // Page 1 validation: hostel details, admin, images, hostel profile (type / map link / description).
+  const validateAddPage1 = (): string | null => {
+    if (!form.name.trim())         return "Hostel name required";
+    if (!form.address.trim())      return "Address required";
+    if (!form.city.trim())         return "City required";
+    if (!form.totalBeds || Number(form.totalBeds) <= 0) return "Total beds required";
+    if (!form.duration)            return "Duration required";
+    if (!form.bedPrice || Number(form.bedPrice) <= 0) return "Price per bed is required";
+    if (!form.adminName.trim())    return "Admin name required";
+    if (!/^\d{10}$/.test(form.adminPhone)) return "Admin phone must be 10 digits";
+    if (!form.adminEmail.trim())   return "Admin email required";
     // Require at least MIN_HOSTEL_PHOTOS hostel gallery photos before creating.
     if (form.photos.length < MIN_HOSTEL_PHOTOS) {
-      toast.error(`Please add at least ${MIN_HOSTEL_PHOTOS} hostel photos`);
-      return;
+      return `Please add at least ${MIN_HOSTEL_PHOTOS} hostel photos`;
     }
+    // Hostel type is required for new hostels; map link + description are validated if given.
+    return validateProfile(form.profile, true);
+  };
+
+  const handleAddNext = () => {
+    const e = validateAddPage1();
+    if (e) { toast.error(e); return; }
+    setAddStep(2);
+  };
+
+  const handleAdd = async () => {
+    // Re-check page 1 (in case something was changed), then page 2.
+    const page1Error = validateAddPage1();
+    if (page1Error) { toast.error(page1Error); setAddStep(1); return; }
     const bmError = validateBm(form.bm);
     if (bmError) { toast.error(bmError); return; }
 
@@ -3128,6 +3310,7 @@ const HostelAdminPage = () => {
         bedPrice: Number(form.bedPrice),
         adminName: form.adminName, adminPhone: form.adminPhone,
         adminEmail: form.adminEmail,
+        ...profilePayload(form.profile),
       }, form.document);
       const created = await createHostelWithAdmin(payload);
       const createdId = (created as any).id as number;
@@ -3146,13 +3329,17 @@ const HostelAdminPage = () => {
       }
 
       toast.success("Hostel created — login details emailed to the admin");
-      setForm({ ...EMPTY_FORM, bm: { ...EMPTY_BM } });
+      setForm({ ...EMPTY_FORM, bm: { ...EMPTY_BM }, profile: emptyProfile() });
+      setAddStep(1);
       setAddOpen(false);
       loadData();
     } catch (e: any) { err(e, "Create failed"); }
     finally { setSubmitting(false); }
   };
 
+  /* ---------------------------------------------------------------- */
+  /* EDIT                                                              */
+  /* ---------------------------------------------------------------- */
   const openEdit = (h: EnrichedHostel) => {
     setEditHostel(h);
     setEditForm({
@@ -3165,7 +3352,9 @@ const HostelAdminPage = () => {
       adminPassword: "",
       photos: [],
       bm: { ...EMPTY_BM },
+      profile: toProfileForm(h),
     });
+    setEditStep(1);
     setEditOpen(true);
 
     // Load this hostel's saved business model (ignore stale responses).
@@ -3187,25 +3376,39 @@ const HostelAdminPage = () => {
       });
   };
 
-  const handleEdit = async () => {
-    if (!editHostel) return;
-    if (!editForm.name.trim())    { toast.error("Hostel name required"); return; }
-    if (!editForm.address.trim()) { toast.error("Address required"); return; }
-    if (!editForm.city.trim())    { toast.error("City required"); return; }
-    if (!editForm.totalBeds || Number(editForm.totalBeds) <= 0) { toast.error("Total beds required"); return; }
-    if (!editForm.duration)       { toast.error("Duration required"); return; }
-    if (!editForm.bedPrice || Number(editForm.bedPrice) <= 0) { toast.error("Price per bed is required"); return; }
-    if (!editForm.adminName.trim()) { toast.error("Admin name required"); return; }
-    if (!/^\d{10}$/.test(editForm.adminPhone)) { toast.error("Admin phone must be 10 digits"); return; }
-    if (!editForm.adminEmail.trim()) { toast.error("Admin email required"); return; }
+  // Page 1 validation for Edit.
+  const validateEditPage1 = (): string | null => {
+    if (!editHostel) return "No hostel selected";
+    if (!editForm.name.trim())    return "Hostel name required";
+    if (!editForm.address.trim()) return "Address required";
+    if (!editForm.city.trim())    return "City required";
+    if (!editForm.totalBeds || Number(editForm.totalBeds) <= 0) return "Total beds required";
+    if (!editForm.duration)       return "Duration required";
+    if (!editForm.bedPrice || Number(editForm.bedPrice) <= 0) return "Price per bed is required";
+    if (!editForm.adminName.trim()) return "Admin name required";
+    if (!/^\d{10}$/.test(editForm.adminPhone)) return "Admin phone must be 10 digits";
+    if (!editForm.adminEmail.trim()) return "Admin email required";
 
     const existingBedFloor = Math.max(editHostel.capacityBeds || 0, editHostel.totalBeds || 0);
     if (existingBedFloor > 0 && Number(editForm.totalBeds) < existingBedFloor) {
-      toast.error(
-        `Cannot reduce the bed limit to ${editForm.totalBeds} because ${existingBedFloor} beds have already been created. The bed limit must be at least ${existingBedFloor}.`
-      );
-      return;
+      return `Cannot reduce the bed limit to ${editForm.totalBeds} because ${existingBedFloor} beds have already been created. The bed limit must be at least ${existingBedFloor}.`;
     }
+
+    // Hostel type is optional on edit (older hostels have none).
+    return validateProfile(editForm.profile, false);
+  };
+
+  const handleEditNext = () => {
+    const e = validateEditPage1();
+    if (e) { toast.error(e); return; }
+    setEditStep(2);
+  };
+
+  const handleEdit = async () => {
+    if (!editHostel) return;
+
+    const page1Error = validateEditPage1();
+    if (page1Error) { toast.error(page1Error); setEditStep(1); return; }
 
     // Only validate/save the business model if it was loaded successfully.
     if (bmLoaded) {
@@ -3222,6 +3425,7 @@ const HostelAdminPage = () => {
         adminName: editForm.adminName, adminPhone: editForm.adminPhone,
         adminEmail: editForm.adminEmail,
         adminPassword: editForm.adminPassword || undefined,
+        ...profilePayload(editForm.profile),
       }, editForm.document);
       await updateHostelWithAdmin(editHostel.id, payload);
 
@@ -3245,6 +3449,7 @@ const HostelAdminPage = () => {
       toast.success("Hostel updated");
       setEditOpen(false);
       setEditHostel(null);
+      setEditStep(1);
       loadData();
     } catch (e: any) { err(e, "Update failed"); }
     finally { setSubmitting(false); }
@@ -3300,7 +3505,19 @@ const HostelAdminPage = () => {
         .h-clear-filters { height: 38px; display: flex; align-items: center; gap: 6px; padding: 0 16px; font-size: 13px; font-weight: 600; color: ${C.subtle}; background: transparent; border: none; cursor: pointer; font-family: inherit; }
         .h-clear-filters:hover { color: #0f172a; }
         .h-table-wrap { width: 100%; overflow-x: auto; }
-        .h-table { width: 100%; border-collapse: collapse; min-width: 950px; }
+        .h-table { width: 100%; border-collapse: collapse; table-layout: auto; }
+        /* Fit the whole list on screen: no horizontal scroll at normal widths */
+        .h-table th, .h-table td { padding-left: 10px; padding-right: 10px; }
+        .h-table th:first-child, .h-table td:first-child { padding-left: 20px; }
+        .h-table th:last-child, .h-table td:last-child { padding-right: 20px; }
+        .h-table th:nth-child(1), .h-table td:nth-child(1) { width: 26%; }
+        .h-table th:nth-child(2), .h-table td:nth-child(2) { white-space: nowrap; }
+        .h-table th:nth-child(3), .h-table td:nth-child(3) { width: 20%; overflow-wrap: anywhere; }
+        .h-table th:nth-child(4), .h-table td:nth-child(4) { white-space: nowrap; }
+        .h-table th:nth-child(5), .h-table td:nth-child(5) { white-space: nowrap; }
+        .h-table th:nth-child(6), .h-table td:nth-child(6) { white-space: nowrap; width: 1%; }
+        .h-table th { font-size: 10.5px; letter-spacing: 0.3px; }
+        .h-cell-hostel { gap: 10px; }
         .h-table th { padding: 14px 16px; text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: ${C.subtle}; border-bottom: 1px solid #e2e8f0; background: #fff; }
         .h-table td { padding: 16px 16px; font-size: 13px; color: #334155; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
         .h-table tr:last-child td { border-bottom: none; }
@@ -3424,6 +3641,46 @@ const HostelAdminPage = () => {
           .h-landscape-grid-compact {
             grid-template-columns: 1fr;
           }
+        }
+
+        /* ---- Two-page form: step indicator ---- */
+        .h-steps {
+          list-style: none;
+          margin: 4px 0 6px;
+          padding: 0;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .h-step-item { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+        .h-step-item:last-child { flex: 0 1 auto; }
+        .h-step {
+          display: flex; align-items: center; gap: 10px;
+          background: transparent; border: none; padding: 0;
+          font-family: inherit; text-align: left; min-width: 0;
+          cursor: default;
+        }
+        .h-step:not(:disabled) { cursor: pointer; }
+        .h-step:focus-visible { outline: 2px solid ${C.primary}; outline-offset: 3px; border-radius: 8px; }
+        .h-step-dot {
+          width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+          display: inline-flex; align-items: center; justify-content: center;
+          font-size: 12px; font-weight: 700;
+          background: #fff; color: ${C.muted}; border: 1.5px solid #cbd5e1;
+        }
+        .h-step.current .h-step-dot { background: ${C.primary}; border-color: ${C.primary}; color: #fff; }
+        .h-step.done .h-step-dot { background: ${C.success}; border-color: ${C.success}; color: #fff; }
+        .h-step-text { display: flex; flex-direction: column; min-width: 0; }
+        .h-step-label { font-size: 12.5px; font-weight: 600; color: ${C.subtle}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .h-step.current .h-step-label { color: #0f172a; }
+        .h-step-hint { font-size: 11px; color: ${C.muted}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .h-step-line { flex: 1; height: 2px; background: #e2e8f0; border-radius: 2px; min-width: 16px; }
+        .h-steps-footer-note { margin-right: auto; font-size: 12px; color: ${C.muted}; align-self: center; }
+
+        @media (max-width: 640px) {
+          .h-step-hint { display: none; }
+          .h-step-label { font-size: 11.5px; }
+          .h-steps-footer-note { display: none; }
         }
 
         /* Business Model card (Property Type → Tenant Rent Cycle / Room or Flat EB / Rent Due) */
@@ -3637,7 +3894,6 @@ const HostelAdminPage = () => {
                   <th>Pricing & Duration</th>
                   <th>Assigned Admin</th>
                   <th>Beds / Capacity</th>
-                  <th>Branches & Tenants</th>
                   <th>Status</th>
                   <th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
@@ -3645,13 +3901,13 @@ const HostelAdminPage = () => {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: "center", padding: 32, color: C.muted }}>
+                    <td colSpan={6} style={{ textAlign: "center", padding: 32, color: C.muted }}>
                       Loading hostels...
                     </td>
                   </tr>
                 ) : paginatedHostels.length === 0 && visiblePending.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: "center", padding: 32, color: C.muted }}>
+                    <td colSpan={6} style={{ textAlign: "center", padding: 32, color: C.muted }}>
                       No hostels found matching your criteria.
                     </td>
                   </tr>
@@ -3673,7 +3929,10 @@ const HostelAdminPage = () => {
                             </div>
                             <div>
                               <div className="h-cell-name">{h.name}</div>
-                              <div className="h-cell-sub">{h.city} • {h.address}</div>
+                              <div className="h-cell-sub">
+                                {h.city} • {h.address}
+                                {h.hostelCategory ? ` • ${categoryLabel(h.hostelCategory)}` : ""}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -3695,13 +3954,6 @@ const HostelAdminPage = () => {
                           <div className="h-cell-sub">
                             {h.totalRooms} room{h.totalRooms === 1 ? "" : "s"} total
                           </div>
-                        </td>
-                        <td>
-                          <div className="h-cell-tenants">
-                            <Users size={14} color={C.subtle} aria-hidden="true" />
-                            <span>{h.activeTenantCount} Tenant{h.activeTenantCount === 1 ? "" : "s"}</span>
-                          </div>
-                          <div className="h-cell-sub">{h.branchCount} branch{h.branchCount === 1 ? "" : "es"}</div>
                         </td>
                         <td>
                           <StatusBadge status={h.status} />
@@ -3877,6 +4129,50 @@ const HostelAdminPage = () => {
                 <span className="h-view-label">Assigned Admin</span>
                 <span className="h-view-value">{viewHostel.adminName || "None"} ({viewHostel.adminEmail || "N/A"})</span>
               </div>
+              {viewHostel.hostelCategory && (
+                <div className="h-view-row">
+                  <span className="h-view-label">Hostel Type</span>
+                  <span className="h-view-value">{categoryLabel(viewHostel.hostelCategory)}</span>
+                </div>
+              )}
+              {viewHostel.mapUrl && /^https?:\/\//i.test(viewHostel.mapUrl) && (
+                <div className="h-view-row">
+                  <span className="h-view-label">Location</span>
+                  <a
+                    href={viewHostel.mapUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-view-doc-link"
+                  >
+                    <MapPinned size={14} aria-hidden="true" /> View on Google Maps
+                  </a>
+                </div>
+              )}
+              {viewHostel.description && (
+                <div className="h-view-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+                  <span className="h-view-label">Description</span>
+                  <span className="h-view-value" style={{ whiteSpace: "pre-line" }}>{viewHostel.description}</span>
+                </div>
+              )}
+              {(viewHostel.amenities?.length ?? 0) > 0 && (
+                <div className="h-view-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
+                  <span className="h-view-label">Amenities</span>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {HOSTEL_AMENITIES.filter(a => viewHostel.amenities!.includes(a.key)).map(({ key, label, icon: Icon }) => (
+                      <span
+                        key={key}
+                        style={{
+                          display: "inline-flex", alignItems: "center", gap: 4,
+                          fontSize: 11.5, fontWeight: 600, color: "#1d4ed8",
+                          background: "#eff6ff", padding: "3px 10px", borderRadius: 999,
+                        }}
+                      >
+                        <Icon size={12} aria-hidden="true" /> {label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               {viewHostel.documentUrl && (
                 <div className="h-view-row">
                   <span className="h-view-label">Registration Document</span>
@@ -3901,381 +4197,475 @@ const HostelAdminPage = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Add Modal */}
+      {/* ============================================================ */}
+      {/* Add Modal — 2 pages                                           */}
+      {/* ============================================================ */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-3xl h-modal-rounded rounded-[24px] mobile-form-dialog">
+        <DialogContent ref={addDialogRef} className="max-w-3xl h-modal-rounded rounded-[24px] mobile-form-dialog">
           <DialogHeader>
             <DialogTitle>Add Hostel</DialogTitle>
-            <DialogDescription>Create a new hostel, its admin and its business model in one step</DialogDescription>
+            <DialogDescription>
+              {addStep === 1
+                ? "Page 1 of 2 — hostel details, admin, images and profile"
+                : "Page 2 of 2 — facilities & amenities and business model"}
+            </DialogDescription>
           </DialogHeader>
 
-          <div className="h-landscape-grid h-landscape-grid-compact">
-            {/* Left Column: Hostel Details + Hostel Images */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="h-form-card h-form-card-compact">
-                <div className="h-card-header">
-                  <BedDouble size={14} className="text-blue-600" aria-hidden="true" />
-                  <span>Hostel Details</span>
+          <FormStepper step={addStep} onStepClick={setAddStep} />
+
+          {addStep === 1 && (
+            <>
+              <div className="h-landscape-grid h-landscape-grid-compact">
+                {/* Left Column: Hostel Details + Hostel Images */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div className="h-form-card h-form-card-compact">
+                    <div className="h-card-header">
+                      <BedDouble size={14} className="text-blue-600" aria-hidden="true" />
+                      <span>Hostel Details</span>
+                    </div>
+                    <div className="h-card-inputs">
+                      <div className="h-full">
+                        <Input
+                          placeholder="Hostel Name *"
+                          aria-label="Hostel name"
+                          value={form.name}
+                          onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <Input
+                          placeholder="City *"
+                          aria-label="City"
+                          value={form.city}
+                          onChange={e => setForm(p => ({ ...p, city: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <Input
+                          placeholder="Total Beds *"
+                          aria-label="Total beds"
+                          inputMode="numeric"
+                          value={form.totalBeds}
+                          onChange={e => setForm(p => ({ ...p, totalBeds: e.target.value.replace(/\D/g, "") }))}
+                        />
+                      </div>
+                      <div className="h-full">
+                        <Input
+                          placeholder="Address *"
+                          aria-label="Address"
+                          value={form.address}
+                          onChange={e => setForm(p => ({ ...p, address: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <Select value={form.duration} onValueChange={v => setForm(p => ({ ...p, duration: v }))}>
+                          <SelectTrigger className="w-full" aria-label="Plan duration">
+                            <SelectValue placeholder="Duration *" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {DURATION_OPTIONS.map(opt => (
+                              <SelectItem key={opt.months} value={String(opt.months)}>{opt.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <Input
+                          placeholder="Price per Bed (₹) *"
+                          aria-label="Price per bed in rupees"
+                          inputMode="numeric"
+                          value={form.bedPrice}
+                          onChange={e => setForm(p => ({ ...p, bedPrice: e.target.value.replace(/\D/g, "") }))}
+                        />
+                      </div>
+                    </div>
+                    <TotalPricePreview
+                      totalBeds={form.totalBeds}
+                      bedPrice={form.bedPrice}
+                      durationMonths={form.duration}
+                    />
+                  </div>
+
+                  <div className="h-form-card h-form-card-compact">
+                    <div className="h-card-header">
+                      <ImageIcon size={14} className="text-blue-600" aria-hidden="true" />
+                      <span>Hostel Images *</span>
+                    </div>
+                    <div className="h-card-inputs">
+                      <div className="h-full">
+                        <HostelPhotosPicker
+                          photos={form.photos}
+                          onChange={(photos) => setForm(p => ({ ...p, photos }))}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div className="h-card-inputs">
-                  <div className="h-full">
-                    <Input
-                      placeholder="Hostel Name *"
-                      aria-label="Hostel name"
-                      value={form.name}
-                      onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-                    />
+
+                {/* Right Column: Admin & Document Cards */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div className="h-form-card h-form-card-compact">
+                    <div className="h-card-header">
+                      <User size={14} className="text-blue-600" aria-hidden="true" />
+                      <span>Admin Information</span>
+                    </div>
+                    <div className="h-card-inputs">
+                      <div className="h-full">
+                        <Input
+                          placeholder="Admin Name *"
+                          aria-label="Admin name"
+                          value={form.adminName}
+                          onChange={e => setForm(p => ({ ...p, adminName: e.target.value }))}
+                        />
+                      </div>
+                      <div className="h-full">
+                        <Input
+                          placeholder="Admin Phone (10 digits) *"
+                          aria-label="Admin phone, 10 digits"
+                          inputMode="numeric"
+                          maxLength={10}
+                          value={form.adminPhone}
+                          onChange={e => setForm(p => ({ ...p, adminPhone: e.target.value.replace(/\D/g, "") }))}
+                        />
+                      </div>
+                      <div className="h-full">
+                        <Input
+                          type="email"
+                          placeholder="Admin Email *"
+                          aria-label="Admin email"
+                          value={form.adminEmail}
+                          onChange={e => setForm(p => ({ ...p, adminEmail: e.target.value }))}
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <Input
-                      placeholder="City *"
-                      aria-label="City"
-                      value={form.city}
-                      onChange={e => setForm(p => ({ ...p, city: e.target.value }))}
-                    />
-                  </div>
-                  <div>
-                    <Input
-                      placeholder="Total Beds *"
-                      aria-label="Total beds"
-                      inputMode="numeric"
-                      value={form.totalBeds}
-                      onChange={e => setForm(p => ({ ...p, totalBeds: e.target.value.replace(/\D/g, "") }))}
-                    />
-                  </div>
-                  <div className="h-full">
-                    <Input
-                      placeholder="Address *"
-                      aria-label="Address"
-                      value={form.address}
-                      onChange={e => setForm(p => ({ ...p, address: e.target.value }))}
-                    />
-                  </div>
-                  <div>
-                    <Select value={form.duration} onValueChange={v => setForm(p => ({ ...p, duration: v }))}>
-                      <SelectTrigger className="w-full" aria-label="Plan duration">
-                        <SelectValue placeholder="Duration *" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {DURATION_OPTIONS.map(opt => (
-                          <SelectItem key={opt.months} value={String(opt.months)}>{opt.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Input
-                      placeholder="Price per Bed (₹) *"
-                      aria-label="Price per bed in rupees"
-                      inputMode="numeric"
-                      value={form.bedPrice}
-                      onChange={e => setForm(p => ({ ...p, bedPrice: e.target.value.replace(/\D/g, "") }))}
-                    />
+
+                  <div className="h-form-card h-form-card-compact">
+                    <div className="h-card-header">
+                      <FileUp size={14} className="text-blue-600" aria-hidden="true" />
+                      <span>Document Attachment</span>
+                    </div>
+                    <div className="h-card-inputs">
+                      <div className="h-full">
+                        <Input
+                          type="file"
+                          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                          aria-label="Attach registration document"
+                          className="rounded-full"
+                          onChange={e => setForm(p => ({ ...p, document: e.target.files?.[0] ?? null }))}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <TotalPricePreview
-                  totalBeds={form.totalBeds}
-                  bedPrice={form.bedPrice}
-                  durationMonths={form.duration}
-                />
               </div>
 
-              <div className="h-form-card h-form-card-compact">
-                <div className="h-card-header">
-                  <ImageIcon size={14} className="text-blue-600" aria-hidden="true" />
-                  <span>Hostel Images *</span>
-                </div>
-                <div className="h-card-inputs">
-                  <div className="h-full">
-                    <HostelPhotosPicker
-                      photos={form.photos}
-                      onChange={(photos) => setForm(p => ({ ...p, photos }))}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
+              {/* Hostel Profile (full width): type, Google Maps link, About the Hostel */}
+              <HostelProfileFields
+                idPrefix="add-profile"
+                value={form.profile}
+                onChange={(profile) => setForm(p => ({ ...p, profile }))}
+                disabled={submitting}
+                requireCategory
+              />
+            </>
+          )}
 
-            {/* Right Column: Admin & Document Cards */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="h-form-card h-form-card-compact">
-                <div className="h-card-header">
-                  <User size={14} className="text-blue-600" aria-hidden="true" />
-                  <span>Admin Information</span>
-                </div>
-                <div className="h-card-inputs">
-                  <div className="h-full">
-                    <Input
-                      placeholder="Admin Name *"
-                      aria-label="Admin name"
-                      value={form.adminName}
-                      onChange={e => setForm(p => ({ ...p, adminName: e.target.value }))}
-                    />
-                  </div>
-                  <div className="h-full">
-                    <Input
-                      placeholder="Admin Phone (10 digits) *"
-                      aria-label="Admin phone, 10 digits"
-                      inputMode="numeric"
-                      maxLength={10}
-                      value={form.adminPhone}
-                      onChange={e => setForm(p => ({ ...p, adminPhone: e.target.value.replace(/\D/g, "") }))}
-                    />
-                  </div>
-                  <div className="h-full">
-                    <Input
-                      type="email"
-                      placeholder="Admin Email *"
-                      aria-label="Admin email"
-                      value={form.adminEmail}
-                      onChange={e => setForm(p => ({ ...p, adminEmail: e.target.value }))}
-                    />
-                  </div>
-                </div>
-              </div>
+          {addStep === 2 && (
+            <>
+              {/* Facilities & Amenities */}
+              <HostelAmenitiesFields
+                value={form.profile}
+                onChange={(profile) => setForm(p => ({ ...p, profile }))}
+                disabled={submitting}
+              />
 
-              <div className="h-form-card h-form-card-compact">
-                <div className="h-card-header">
-                  <FileUp size={14} className="text-blue-600" aria-hidden="true" />
-                  <span>Document Attachment</span>
-                </div>
-                <div className="h-card-inputs">
-                  <div className="h-full">
-                    <Input
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                      aria-label="Attach registration document"
-                      className="rounded-full"
-                      onChange={e => setForm(p => ({ ...p, document: e.target.files?.[0] ?? null }))}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Business Model (full width) */}
-          <BusinessModelFields
-            idPrefix="add-bm"
-            value={form.bm}
-            onChange={(bm) => setForm(p => ({ ...p, bm }))}
-            disabled={submitting}
-          />
+              {/* Business Model (full width) */}
+              <BusinessModelFields
+                idPrefix="add-bm"
+                value={form.bm}
+                onChange={(bm) => setForm(p => ({ ...p, bm }))}
+                disabled={submitting}
+              />
+            </>
+          )}
 
           <DialogFooter className="mt-3">
-            <Button variant="outline" className="rounded-full" onClick={() => setAddOpen(false)}>Cancel</Button>
-            <Button className="rounded-full bg-blue-600 hover:bg-blue-700" onClick={handleAdd} disabled={submitting}>
-              {submitting ? "Saving..." : "Create"}
-            </Button>
+            {addStep === 1 ? (
+              <>
+                <Button variant="outline" className="rounded-full" onClick={() => setAddOpen(false)}>Cancel</Button>
+                <Button className="rounded-full bg-blue-600 hover:bg-blue-700" onClick={handleAddNext}>
+                  Next <ChevronRight size={16} aria-hidden="true" />
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" className="rounded-full" onClick={() => setAddStep(1)} disabled={submitting}>
+                  <ChevronLeft size={16} aria-hidden="true" /> Back
+                </Button>
+                <Button className="rounded-full bg-blue-600 hover:bg-blue-700" onClick={handleAdd} disabled={submitting}>
+                  {submitting ? "Saving..." : "Create"}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Edit Modal */}
+      {/* ============================================================ */}
+      {/* Edit Modal — 2 pages                                          */}
+      {/* ============================================================ */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="max-w-3xl h-modal-rounded rounded-[24px] mobile-form-dialog">
+        <DialogContent ref={editDialogRef} className="max-w-3xl h-modal-rounded rounded-[24px] mobile-form-dialog">
           <DialogHeader>
             <DialogTitle>Edit Hostel</DialogTitle>
-            <DialogDescription>Update property details, business model or assigned administrator.</DialogDescription>
+            <DialogDescription>
+              {editStep === 1
+                ? "Page 1 of 2 — update hostel details, admin, images and profile"
+                : "Page 2 of 2 — update facilities & amenities and business model"}
+            </DialogDescription>
           </DialogHeader>
 
-          <div className="h-landscape-grid h-landscape-grid-compact">
-            {/* Left Column: Hostel Details + Hostel Images */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="h-form-card h-form-card-compact">
-                <div className="h-card-header">
-                  <BedDouble size={14} className="text-blue-600" aria-hidden="true" />
-                  <span>Hostel Details</span>
-                </div>
-                <div className="h-card-inputs">
-                  <div className="h-full">
-                    <Input
-                      placeholder="Hostel Name *"
-                      aria-label="Hostel name"
-                      value={editForm.name}
-                      onChange={e => setEditForm(p => ({ ...p, name: e.target.value }))}
-                    />
-                  </div>
-                  <div>
-                    <Input
-                      placeholder="City *"
-                      aria-label="City"
-                      value={editForm.city}
-                      onChange={e => setEditForm(p => ({ ...p, city: e.target.value }))}
-                    />
-                  </div>
-                  <div>
-                    <Input
-                      placeholder="Total Beds *"
-                      aria-label="Total beds"
-                      inputMode="numeric"
-                      value={editForm.totalBeds}
-                      onChange={e => setEditForm(p => ({ ...p, totalBeds: e.target.value.replace(/\D/g, "") }))}
-                    />
-                    {editHostel && Math.max(editHostel.capacityBeds || 0, editHostel.totalBeds || 0) > 0 && (() => {
-                      const floor = Math.max(editHostel.capacityBeds || 0, editHostel.totalBeds || 0);
-                      const belowFloor = editForm.totalBeds !== "" && Number(editForm.totalBeds) < floor;
-                      return (
-                        <div style={{ fontSize: 11, color: belowFloor ? C.danger : C.muted, marginTop: 4, paddingLeft: 4, fontWeight: belowFloor ? 600 : 400 }}>
-                          {belowFloor
-                            ? `Can't go below ${floor} — ${floor} beds already created`
-                            : `Min ${floor} — already created`}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                  <div className="h-full">
-                    <Input
-                      placeholder="Address *"
-                      aria-label="Address"
-                      value={editForm.address}
-                      onChange={e => setEditForm(p => ({ ...p, address: e.target.value }))}
-                    />
-                  </div>
-                  <div>
-                    <Select value={editForm.duration} onValueChange={v => setEditForm(p => ({ ...p, duration: v }))}>
-                      <SelectTrigger className="w-full" aria-label="Plan duration">
-                        <SelectValue placeholder="Duration *" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {DURATION_OPTIONS.map(opt => (
-                          <SelectItem key={opt.months} value={String(opt.months)}>{opt.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Input
-                      placeholder="Price per Bed (₹) *"
-                      aria-label="Price per bed in rupees"
-                      inputMode="numeric"
-                      value={editForm.bedPrice}
-                      onChange={e => setEditForm(p => ({ ...p, bedPrice: e.target.value.replace(/\D/g, "") }))}
-                    />
-                  </div>
-                </div>
-                <TotalPricePreview
-                  totalBeds={editForm.totalBeds}
-                  bedPrice={editForm.bedPrice}
-                  durationMonths={editForm.duration}
-                />
-              </div>
+          <FormStepper step={editStep} onStepClick={setEditStep} />
 
-              <div className="h-form-card h-form-card-compact">
-                <div className="h-card-header">
-                  <ImageIcon size={14} className="text-blue-600" aria-hidden="true" />
-                  <span>Add More Images</span>
-                </div>
-                <div className="h-card-inputs">
-                  <div className="h-full">
-                    <Input
-                      type="file"
-                      accept="image/jpeg,image/png,image/jpg,image/webp"
-                      multiple
-                      aria-label="Upload more hostel photos"
-                      className="rounded-full"
-                      onChange={e => {
-                        const files = e.target.files ? Array.from(e.target.files) : [];
-                        if (files.length === 0) return;
-                        setEditForm(p => ({ ...p, photos: [...p.photos, ...files] }));
-                        e.target.value = "";
-                      }}
+          {editStep === 1 && (
+            <>
+              <div className="h-landscape-grid h-landscape-grid-compact">
+                {/* Left Column: Hostel Details + Hostel Images */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div className="h-form-card h-form-card-compact">
+                    <div className="h-card-header">
+                      <BedDouble size={14} className="text-blue-600" aria-hidden="true" />
+                      <span>Hostel Details</span>
+                    </div>
+                    <div className="h-card-inputs">
+                      <div className="h-full">
+                        <Input
+                          placeholder="Hostel Name *"
+                          aria-label="Hostel name"
+                          value={editForm.name}
+                          onChange={e => setEditForm(p => ({ ...p, name: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <Input
+                          placeholder="City *"
+                          aria-label="City"
+                          value={editForm.city}
+                          onChange={e => setEditForm(p => ({ ...p, city: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <Input
+                          placeholder="Total Beds *"
+                          aria-label="Total beds"
+                          inputMode="numeric"
+                          value={editForm.totalBeds}
+                          onChange={e => setEditForm(p => ({ ...p, totalBeds: e.target.value.replace(/\D/g, "") }))}
+                        />
+                        {editHostel && Math.max(editHostel.capacityBeds || 0, editHostel.totalBeds || 0) > 0 && (() => {
+                          const floor = Math.max(editHostel.capacityBeds || 0, editHostel.totalBeds || 0);
+                          const belowFloor = editForm.totalBeds !== "" && Number(editForm.totalBeds) < floor;
+                          return (
+                            <div style={{ fontSize: 11, color: belowFloor ? C.danger : C.muted, marginTop: 4, paddingLeft: 4, fontWeight: belowFloor ? 600 : 400 }}>
+                              {belowFloor
+                                ? `Can't go below ${floor} — ${floor} beds already created`
+                                : `Min ${floor} — already created`}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                      <div className="h-full">
+                        <Input
+                          placeholder="Address *"
+                          aria-label="Address"
+                          value={editForm.address}
+                          onChange={e => setEditForm(p => ({ ...p, address: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <Select value={editForm.duration} onValueChange={v => setEditForm(p => ({ ...p, duration: v }))}>
+                          <SelectTrigger className="w-full" aria-label="Plan duration">
+                            <SelectValue placeholder="Duration *" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {DURATION_OPTIONS.map(opt => (
+                              <SelectItem key={opt.months} value={String(opt.months)}>{opt.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <Input
+                          placeholder="Price per Bed (₹) *"
+                          aria-label="Price per bed in rupees"
+                          inputMode="numeric"
+                          value={editForm.bedPrice}
+                          onChange={e => setEditForm(p => ({ ...p, bedPrice: e.target.value.replace(/\D/g, "") }))}
+                        />
+                      </div>
+                    </div>
+                    <TotalPricePreview
+                      totalBeds={editForm.totalBeds}
+                      bedPrice={editForm.bedPrice}
+                      durationMonths={editForm.duration}
                     />
-                    {editForm.photos.length > 0 && (
-                      <div style={{ fontSize: 11, color: C.success, marginTop: 6, fontWeight: 600 }}>
-                        {editForm.photos.length} new photo{editForm.photos.length === 1 ? "" : "s"} ready to upload
+                  </div>
+
+                  <div className="h-form-card h-form-card-compact">
+                    <div className="h-card-header">
+                      <ImageIcon size={14} className="text-blue-600" aria-hidden="true" />
+                      <span>Add More Images</span>
+                    </div>
+                    <div className="h-card-inputs">
+                      <div className="h-full">
+                        <Input
+                          type="file"
+                          accept="image/jpeg,image/png,image/jpg,image/webp"
+                          multiple
+                          aria-label="Upload more hostel photos"
+                          className="rounded-full"
+                          onChange={e => {
+                            const files = e.target.files ? Array.from(e.target.files) : [];
+                            if (files.length === 0) return;
+                            setEditForm(p => ({ ...p, photos: [...p.photos, ...files] }));
+                            e.target.value = "";
+                          }}
+                        />
+                        {editForm.photos.length > 0 && (
+                          <div style={{ fontSize: 11, color: C.success, marginTop: 6, fontWeight: 600 }}>
+                            {editForm.photos.length} new photo{editForm.photos.length === 1 ? "" : "s"} ready to upload
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Admin & Document Cards */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div className="h-form-card h-form-card-compact">
+                    <div className="h-card-header">
+                      <User size={14} className="text-blue-600" aria-hidden="true" />
+                      <span>Admin Information</span>
+                    </div>
+                    {editHostel && !editHostel.adminId && (
+                      <div className="h-bm-banner" role="note">
+                        <Info size={12} aria-hidden="true" /> No admin is assigned to this hostel yet — fill in the name, phone and email to assign one.
                       </div>
                     )}
+                    <div className="h-card-inputs">
+                      <div>
+                        <Input
+                          placeholder="Admin Name *"
+                          aria-label="Admin name"
+                          value={editForm.adminName}
+                          onChange={e => setEditForm(p => ({ ...p, adminName: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <Input
+                          placeholder="Admin Phone *"
+                          aria-label="Admin phone, 10 digits"
+                          inputMode="numeric"
+                          maxLength={10}
+                          value={editForm.adminPhone}
+                          onChange={e => setEditForm(p => ({ ...p, adminPhone: e.target.value.replace(/\D/g, "") }))}
+                        />
+                      </div>
+                      <div className="h-full">
+                        <Input
+                          type="email"
+                          placeholder="Admin Email *"
+                          aria-label="Admin email"
+                          value={editForm.adminEmail}
+                          onChange={e => setEditForm(p => ({ ...p, adminEmail: e.target.value }))}
+                        />
+                      </div>
+                      <div className="h-full">
+                        <Input
+                          type="password"
+                          placeholder="Reset Password (Optional)"
+                          aria-label="Reset admin password (optional)"
+                          value={editForm.adminPassword}
+                          onChange={e => setEditForm(p => ({ ...p, adminPassword: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="h-form-card h-form-card-compact">
+                    <div className="h-card-header">
+                      <FileUp size={14} className="text-blue-600" aria-hidden="true" />
+                      <span>Document Attachment</span>
+                    </div>
+                    <div className="h-card-inputs">
+                      <div className="h-full">
+                        <Input
+                          type="file"
+                          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                          aria-label="Attach registration document"
+                          className="rounded-full"
+                          onChange={e => setEditForm(p => ({ ...p, document: e.target.files?.[0] ?? null }))}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* Right Column: Admin & Document Cards */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="h-form-card h-form-card-compact">
-                <div className="h-card-header">
-                  <User size={14} className="text-blue-600" aria-hidden="true" />
-                  <span>Admin Information</span>
-                </div>
-                <div className="h-card-inputs">
-                  <div>
-                    <Input
-                      placeholder="Admin Name *"
-                      aria-label="Admin name"
-                      value={editForm.adminName}
-                      onChange={e => setEditForm(p => ({ ...p, adminName: e.target.value }))}
-                    />
-                  </div>
-                  <div>
-                    <Input
-                      placeholder="Admin Phone *"
-                      aria-label="Admin phone, 10 digits"
-                      inputMode="numeric"
-                      maxLength={10}
-                      value={editForm.adminPhone}
-                      onChange={e => setEditForm(p => ({ ...p, adminPhone: e.target.value.replace(/\D/g, "") }))}
-                    />
-                  </div>
-                  <div className="h-full">
-                    <Input
-                      type="email"
-                      placeholder="Admin Email *"
-                      aria-label="Admin email"
-                      value={editForm.adminEmail}
-                      onChange={e => setEditForm(p => ({ ...p, adminEmail: e.target.value }))}
-                    />
-                  </div>
-                  <div className="h-full">
-                    <Input
-                      type="password"
-                      placeholder="Reset Password (Optional)"
-                      aria-label="Reset admin password (optional)"
-                      value={editForm.adminPassword}
-                      onChange={e => setEditForm(p => ({ ...p, adminPassword: e.target.value }))}
-                    />
-                  </div>
-                </div>
-              </div>
+              {/* Hostel Profile (full width): type, Google Maps link, About the Hostel */}
+              <HostelProfileFields
+                idPrefix="edit-profile"
+                value={editForm.profile}
+                onChange={(profile) => setEditForm(p => ({ ...p, profile }))}
+                disabled={submitting}
+              />
+            </>
+          )}
 
-              <div className="h-form-card h-form-card-compact">
-                <div className="h-card-header">
-                  <FileUp size={14} className="text-blue-600" aria-hidden="true" />
-                  <span>Document Attachment</span>
-                </div>
-                <div className="h-card-inputs">
-                  <div className="h-full">
-                    <Input
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                      aria-label="Attach registration document"
-                      className="rounded-full"
-                      onChange={e => setEditForm(p => ({ ...p, document: e.target.files?.[0] ?? null }))}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          {editStep === 2 && (
+            <>
+              {/* Facilities & Amenities */}
+              <HostelAmenitiesFields
+                value={editForm.profile}
+                onChange={(profile) => setEditForm(p => ({ ...p, profile }))}
+                disabled={submitting}
+              />
 
-          {/* Business Model (full width) — disabled until loaded */}
-          <BusinessModelFields
-            idPrefix="edit-bm"
-            value={editForm.bm}
-            onChange={(bm) => setEditForm(p => ({ ...p, bm }))}
-            disabled={submitting || bmLoading || !bmLoaded}
-            status={bmLoading ? "loading" : !bmLoaded ? "error" : undefined}
-          />
+              {/* Business Model (full width) — disabled until loaded */}
+              <BusinessModelFields
+                idPrefix="edit-bm"
+                value={editForm.bm}
+                onChange={(bm) => setEditForm(p => ({ ...p, bm }))}
+                disabled={submitting || bmLoading || !bmLoaded}
+                status={bmLoading ? "loading" : !bmLoaded ? "error" : undefined}
+              />
+            </>
+          )}
 
           <DialogFooter className="mt-3">
-            <Button variant="outline" className="rounded-full" onClick={() => setEditOpen(false)}>Cancel</Button>
-            <Button
-              className="rounded-full bg-blue-600 hover:bg-blue-700"
-              onClick={handleEdit}
-              disabled={submitting || bmLoading}
-            >
-              {submitting ? "Saving..." : "Save Changes"}
-            </Button>
+            {editStep === 1 ? (
+              <>
+                <Button variant="outline" className="rounded-full" onClick={() => setEditOpen(false)}>Cancel</Button>
+                <Button className="rounded-full bg-blue-600 hover:bg-blue-700" onClick={handleEditNext}>
+                  Next <ChevronRight size={16} aria-hidden="true" />
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" className="rounded-full" onClick={() => setEditStep(1)} disabled={submitting}>
+                  <ChevronLeft size={16} aria-hidden="true" /> Back
+                </Button>
+                <Button
+                  className="rounded-full bg-blue-600 hover:bg-blue-700"
+                  onClick={handleEdit}
+                  disabled={submitting || bmLoading}
+                >
+                  {submitting ? "Saving..." : "Save Changes"}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -7,45 +7,45 @@
    =============================== */
 @layer base {
   :root {
-    /* Main layout */
-    --background: 210 20% 98%;
-    --foreground: 222 47% 11%;
+    /* Main layout (Zolostays Light Palette) */
+    --background: 0 0% 100%;
+    --foreground: 0 0% 20%;
 
     /* Cards / tables */
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 0 0% 20%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 0 0% 20%;
 
-    /* PRIMARY BLUE (buttons, pills, active menu) */
-    --primary: 221 83% 53%;
+    /* PRIMARY CYAN (#00AEEF - Brand Accent) */
+    --primary: 196 100% 47%;
     --primary-foreground: 0 0% 100%;
 
     /* Secondary / muted */
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
+    --secondary: 0 0% 97%;
+    --secondary-foreground: 0 0% 20%;
 
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted: 0 0% 97%;
+    --muted-foreground: 0 2% 33%;
 
-    --accent: 210 40% 96%;
-    --accent-foreground: 222 47% 11%;
+    --accent: 196 100% 94%;
+    --accent-foreground: 0 0% 20%;
 
     /* Status */
-    --success: 221 83% 53%;
+    --success: 196 100% 47%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 38 92% 50%;
-    --warning-foreground: 48 96% 89%;
+    --warning: 34 79% 60%;
+    --warning-foreground: 34 100% 91%;
 
-    --info: 199 89% 48%;
-    --info-foreground: 204 94% 94%;
+    --info: 196 100% 47%;
+    --info-foreground: 196 100% 94%;
 
     /* Borders / inputs */
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 221 83% 53%;
+    --border: 0 0% 95%;
+    --input: 0 0% 95%;
+    --ring: 196 100% 47%;
 
     --radius: 0.5rem;
 

@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import NotificationBell from "@/components/NotificationBell";
 import { usePropertyType } from "@/lib/propertyType";
 import { useEntitlements, refreshEntitlements } from "@/lib/entitlements";
-import { moduleForPath, LOCK_MESSAGE } from "@/lib/modules";
+import { moduleForPath, isPathAllowedForCustomer, LOCK_MESSAGE } from "@/lib/modules";
 import LockedModuleDialog from "@/components/LockedModuleDialog";
 
 /* ================= NAV CONFIGURATION ================= */
@@ -57,6 +57,15 @@ const navGroups: NavGroup[] = [
     label: "Absconded List",
     icon: UserX,
     color: "text-orange-400",
+    allow: ["CUSTOMER"],
+  },
+  {
+    // Customer: hostel details + buy the Admin account.
+    id: "my-hostel",
+    to: "/my-hostel",
+    label: "Hostel Details",
+    icon: Building2,
+    color: "text-emerald-400",
     allow: ["CUSTOMER"],
   },
   { 
@@ -307,7 +316,8 @@ export default function AppLayout() {
     return true;
   };
 
-  const isLocked = (to: string) => isCustomer && !ent.hasModule(moduleForPath(to));
+  const isLocked = (to: string) =>
+    isCustomer && !ent.hasModule(moduleForPath(to)) && !isPathAllowedForCustomer(to, ent.modules);
 
   const applyPropertyType = (item: SubNavItem): SubNavItem =>
     item.to === "/rooms" && propertyType === "FLAT"

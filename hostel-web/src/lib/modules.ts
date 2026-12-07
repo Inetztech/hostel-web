@@ -113,7 +113,7 @@ export const ROUTE_MODULES: { path: string; module: ModuleKey }[] = [
 ];
 
 /** Pages every signed-in customer may open whatever their plan. */
-const CUSTOMER_ALWAYS_ALLOWED = ["/profile", "/plans"];
+const CUSTOMER_ALWAYS_ALLOWED = ["/profile", "/plans", "/my-hostel"];
 
 export const LOCK_MESSAGE = "This feature is locked. Upgrade your plan to access it.";
 
