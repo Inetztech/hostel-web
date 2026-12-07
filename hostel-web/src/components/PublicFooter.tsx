@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { Phone } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
 
-/** Shared public footer and floating WhatsApp/Call concierge buttons for ZayoStays pages. */
+/** Shared public footer and floating WhatsApp/Call support buttons for ZayoStays pages. */
 export default function PublicFooter() {
   const navigate = useNavigate();
 
@@ -21,7 +21,7 @@ export default function PublicFooter() {
                 className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-[#343434] bg-white/85 hover:bg-white px-3.5 py-2 rounded-lg border border-white shadow-2xs transition-colors"
               >
                 <Phone className="w-3.5 h-3.5 text-[#00AEEF]" />
-                <span>Concierge Desk: +91 98848 25258</span>
+                <span>Help Desk: +91 98848 25258</span>
               </a>
             </div>
 
@@ -118,11 +118,11 @@ export default function PublicFooter() {
         </div>
       </footer>
 
-      {/* Floating Concierge Call FAB */}
+      {/* Floating Support Call FAB */}
       <div className="fixed bottom-5 left-5 z-40 flex flex-col gap-3">
         <a
           href="tel:+919884825258"
-          aria-label="Call Concierge Desk"
+          aria-label="Call Help Desk"
           className="w-12 h-12 rounded-full bg-[#0095CE] hover:bg-[#007EB0] text-white shadow-lg flex items-center justify-center transition-transform hover:scale-105"
         >
           <Phone className="w-5 h-5" />

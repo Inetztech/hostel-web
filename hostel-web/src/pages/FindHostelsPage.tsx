@@ -59,7 +59,7 @@ const INCLUSION_HIGHLIGHTS = [
     icon: ShieldCheck,
     title: "Verified Community & Security",
     description:
-      "CCTV coverage in common areas, digital resident screening, and responsive warden/concierge assistance.",
+      "CCTV coverage in common areas, digital resident screening, and responsive warden/support assistance.",
   },
 ];
 
@@ -80,7 +80,7 @@ const BOOKING_STEPS = [
     step: "03",
     title: "Pre-Register Online",
     description:
-      "Reserve your bed digitally with transparent monthly pricing, zero middleman brokerage, and direct concierge confirmation.",
+      "Reserve your bed digitally with transparent monthly pricing, zero middleman brokerage, and direct team confirmation.",
   },
 ];
 
@@ -98,7 +98,7 @@ const STAY_GUIDELINES = [
   {
     title: "Flexible Support & Check-In",
     detail:
-      "Reach our concierge desk daily for room availability, multi-branch transfers, or quick onboarding assistance.",
+      "Reach our support desk daily for room availability, multi-branch transfers, or quick onboarding assistance.",
   },
 ];
 
@@ -226,7 +226,7 @@ export default function FindHostelsPage() {
 
       if (fraudCheck?.fraud) {
         toast.warning(
-          "Reservation received. Our concierge team will verify credentials during review."
+          "Reservation received. Our support team will verify credentials during review."
         );
       } else {
         toast.success(
@@ -535,7 +535,7 @@ export default function FindHostelsPage() {
                             </span>
                           ) : (
                             <span className="text-xs font-bold text-[#575454]">
-                              Contact Concierge
+                              Contact Support
                             </span>
                           )}
                         </div>
@@ -868,7 +868,7 @@ export default function FindHostelsPage() {
                 className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-[#343434] bg-white/85 hover:bg-white px-3.5 py-2 rounded-lg border border-white shadow-2xs transition-colors"
               >
                 <Phone className="w-3.5 h-3.5 text-[#00AEEF]" />
-                <span>Concierge Desk: +91 98848 25258</span>
+                <span>Help Desk: +91 98848 25258</span>
               </a>
             </div>
 
@@ -956,11 +956,11 @@ export default function FindHostelsPage() {
         </div>
       </footer>
 
-      {/* Floating Concierge Call FAB */}
+      {/* Floating Support Call FAB */}
       <div className="fixed bottom-5 left-5 z-40 flex flex-col gap-3">
         <a
           href="tel:+919884825258"
-          aria-label="Call Concierge Desk"
+          aria-label="Call Help Desk"
           className="w-12 h-12 rounded-full bg-[#0095CE] hover:bg-[#007EB0] text-white shadow-lg flex items-center justify-center transition-transform hover:scale-105"
         >
           <Phone className="w-5 h-5" />

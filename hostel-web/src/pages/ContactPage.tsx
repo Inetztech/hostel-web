@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Headphones,
   MapPin,
@@ -21,17 +22,41 @@ import {
   PublicHostel,
 } from "@/lib/publicHostels";
 
-const INQUIRY_TOPICS = [
-  "Room Booking & Guided Visit",
-  "Hostel Owner Partnership",
-  "Resident Verification Inquiry",
-  "Existing Resident Support",
-];
+const ENQUIRY_QUESTIONS_BY_TOPIC: Record<string, string[]> = {
+  "Room Booking & Guided Visit": [
+    "What is the monthly rent & room sharing availability?",
+    "Can I schedule a guided hostel visit today or this week?",
+    "Are meals, high-speed Wi-Fi, and EB charges included?",
+    "Do you have vacant beds for immediate move-in?",
+    "Other room booking question",
+  ],
+  "Hostel Owner Partnership": [
+    "How can I list my hostel & rooms on ZayoStays?",
+    "Can I book a live demo of ZayoStays Management Software?",
+    "How do automated monthly rent & EB billing modules work?",
+    "What is the partner onboarding timeline & pricing?",
+    "Other hostel owner enquiry",
+  ],
+  "Tenant Verification Inquiry": [
+    "How do hostels verify a tenant by phone or ID proof?",
+    "How can my hostel join the Verification Network?",
+    "I need help reviewing or updating a clearance record",
+    "Other verification network question",
+  ],
+  "Existing Tenant Support": [
+    "Need help with monthly rent invoice or EB calculation",
+    "Requesting a room change or branch transfer",
+    "Report a room maintenance or Wi-Fi support issue",
+    "Other existing tenant support question",
+  ],
+};
+
+const INQUIRY_TOPICS = Object.keys(ENQUIRY_QUESTIONS_BY_TOPIC);
 
 const CONTACT_CHANNELS = [
   {
     icon: Phone,
-    label: "Call Concierge Desk",
+    label: "Call Help Desk",
     value: "+91 98848 25258",
     note: "Speak directly with our residence coordinator for tours, availability, and check-ins.",
     href: "tel:+919884825258",
@@ -57,7 +82,7 @@ const CONTACT_CHANNELS = [
   },
   {
     icon: Clock,
-    label: "Concierge Hours",
+    label: "Support Hours",
     value: "Daily · 9:00 AM – 9:00 PM IST",
     note: "Guided property visits run all week; digital pre-registration is open 24/7.",
     href: "#contact-form",
@@ -98,6 +123,9 @@ export default function ContactPage() {
   const [loadingHostels, setLoadingHostels] = useState(true);
 
   const [topic, setTopic] = useState(INQUIRY_TOPICS[0]);
+  const [selectedQuestion, setSelectedQuestion] = useState(
+    ENQUIRY_QUESTIONS_BY_TOPIC[INQUIRY_TOPICS[0]][0]
+  );
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -132,11 +160,18 @@ export default function ContactPage() {
     return Array.from(set);
   }, [hostels]);
 
+  const handleTopicSelect = (nextTopic: string) => {
+    setTopic(nextTopic);
+    const topicQuestions = ENQUIRY_QUESTIONS_BY_TOPIC[nextTopic] ?? [];
+    setSelectedQuestion(topicQuestions[0] ?? "");
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const summaryText = [
-      `Hi ZayoStays Concierge,`,
+      `Hi ZayoStays Support,`,
       `Topic: ${topic}`,
+      selectedQuestion ? `Question: ${selectedQuestion}` : null,
       `Name: ${name.trim()}`,
       `Phone: ${phone.trim()}`,
       email.trim() ? `Email: ${email.trim()}` : null,
@@ -147,7 +182,7 @@ export default function ContactPage() {
       .join("\n");
 
     setSubmittedSummary(summaryText);
-    toast.success("Enquiry recorded! Our concierge desk will reach out shortly.");
+    toast.success("Enquiry recorded! Our support team will reach out shortly.");
     setName("");
     setPhone("");
     setEmail("");
@@ -167,18 +202,18 @@ export default function ContactPage() {
         />
 
         <div className="max-w-7xl mx-auto relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-          <div className="max-w-3xl space-y-4">
+          <div className="max-w-3xl space-y-7 sm:space-y-4">
             <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#CAF1FF] text-[11px] font-bold tracking-wide text-[#343434] uppercase shadow-2xs">
               <Headphones className="w-3.5 h-3.5 text-[#00AEEF]" />
-              <span>ZayoStays Concierge &amp; Support</span>
+              <span>ZayoStays Support &amp; Help Desk</span>
             </span>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-[46px] font-extrabold tracking-tight text-[#343434] leading-[1.15]">
+            <h1 className="text-3xl sm:text-4xl lg:text-[48px] font-extrabold tracking-[-0.01em] text-[#343434] leading-[1.38]">
               Connect With{" "}
-              <span className="text-[#00AEEF]">ZayoStays Residences</span>
+              <span className="block mt-4 sm:mt-5 text-[#00AEEF]">ZayoStays Residences</span>
             </h1>
 
-            <p className="text-sm sm:text-base text-[#575454] font-medium leading-relaxed max-w-2xl">
+            <p className="text-sm sm:text-base text-[#575454] font-medium leading-[1.9] max-w-2xl">
               Have a question about available rooms, scheduling a guided visit, listing your hostel, or checking a resident profile? Reach our team directly by phone, WhatsApp, or the quick enquiry form below.
             </p>
           </div>
@@ -257,30 +292,58 @@ export default function ContactPage() {
                 Send an Enquiry or Callback Request
               </h2>
               <p className="text-xs sm:text-sm text-[#575454] mt-1.5">
-                Pick a topic and share your contact details—our team responds promptly during concierge hours.
+                Pick a topic and share your contact details—our team responds promptly during support hours.
               </p>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#575454] mb-1.5">
-                  Enquiry Topic
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {INQUIRY_TOPICS.map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => setTopic(item)}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-                        topic === item
-                          ? "bg-[#00AEEF] text-white border-[#00AEEF] shadow-2xs"
-                          : "bg-white text-[#575454] border-slate-200 hover:border-[#00AEEF]/60 hover:text-[#00AEEF]"
-                      }`}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="enquiry-topic-select"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-[#575454] mb-1.5"
+                  >
+                    Enquiry Topic
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="enquiry-topic-select"
+                      value={topic}
+                      onChange={(e) => handleTopicSelect(e.target.value)}
+                      className="w-full appearance-none bg-white border border-slate-200 rounded-xl px-4 py-2.5 pr-10 text-sm font-medium text-[#343434] outline-none focus:border-[#00AEEF] cursor-pointer"
                     >
-                      {item}
-                    </button>
-                  ))}
+                      {INQUIRY_TOPICS.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#00AEEF] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="enquiry-question-select"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-[#575454] mb-1.5"
+                  >
+                    Enquiry Question
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="enquiry-question-select"
+                      value={selectedQuestion}
+                      onChange={(e) => setSelectedQuestion(e.target.value)}
+                      className="w-full appearance-none bg-white border border-slate-200 rounded-xl px-4 py-2.5 pr-10 text-sm font-medium text-[#343434] outline-none focus:border-[#00AEEF] cursor-pointer"
+                    >
+                      {(ENQUIRY_QUESTIONS_BY_TOPIC[topic] ?? []).map((question) => (
+                        <option key={question} value={question}>
+                          {question}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#00AEEF] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  </div>
                 </div>
               </div>
 
@@ -381,7 +444,7 @@ export default function ContactPage() {
                       Enquiry Ready!
                     </h3>
                     <p className="text-xs text-[#575454] mt-0.5">
-                      Want an instant response right now? Forward this enquiry directly to our concierge WhatsApp desk.
+                      Want an instant response right now? Forward this enquiry directly to our WhatsApp support desk.
                     </p>
                   </div>
                 </div>

@@ -552,6 +552,9 @@ export default function HomePage() {
   // Homepage FAQ Accordion
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
+  // Built for Tenants & Hostel Owners Interactive Role Tab
+  const [activeEcosystemRole, setActiveEcosystemRole] = useState<"tenant" | "owner">("tenant");
+
   // Tab State inside Modal
   const [activeTab, setActiveTab] = useState<"VISIT" | "REGISTER">("VISIT");
 
@@ -696,7 +699,7 @@ export default function HomePage() {
 
       if (fraudCheck?.fraud) {
         toast.warning(
-          "Reservation received. Our concierge team will verify verification credentials during review."
+          "Reservation received. Our support team will verify credentials during review."
         );
       } else {
         toast.success(
@@ -1193,7 +1196,7 @@ export default function HomePage() {
                 01
               </span>
               <span className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
-                Quick Campus &amp; Area Search
+                Quick Hostel &amp; Area Search
               </span>
             </div>
 
@@ -1207,7 +1210,7 @@ export default function HomePage() {
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <li className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#343434] bg-white p-3 rounded-xl border border-[#FDE68A]/80 shadow-2xs">
                 <CheckCircle2 className="w-4 h-4 text-[#00AEEF] shrink-0" />
-                <span>Filter by Location &amp; Campus</span>
+                <span>Filter by Location &amp; Area</span>
               </li>
               <li className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#343434] bg-white p-3 rounded-xl border border-[#FDE68A]/80 shadow-2xs">
                 <CheckCircle2 className="w-4 h-4 text-[#00AEEF] shrink-0" />
@@ -1237,7 +1240,7 @@ export default function HomePage() {
                 onClick={() => navigate("/contact")}
                 className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#FEF3C7]/60 text-[#343434] border border-[#FDE68A] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
-                <span>Ask Concierge</span>
+                <span>Ask Support</span>
               </button>
             </div>
           </div>
@@ -1403,7 +1406,7 @@ export default function HomePage() {
               Get Connected to People Easily
             </h3>
             <p className="text-sm sm:text-base text-[#575454] leading-relaxed">
-              Moving to a new city feels welcoming when you meet like-minded roommates, bond over shared meals and weekend games, study together, and have instant concierge support.
+              Moving to a new city feels welcoming when you meet like-minded roommates, bond over shared meals and weekend games, study together, and have instant help desk support.
             </p>
 
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
@@ -1421,7 +1424,7 @@ export default function HomePage() {
               </li>
               <li className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#343434] bg-white p-3 rounded-xl border border-[#BAD8DA]/80 shadow-2xs">
                 <CheckCircle2 className="w-4 h-4 text-[#00AEEF] shrink-0" />
-                <span>24/7 Concierge &amp; Community Care</span>
+                <span>24/7 Help Desk &amp; Community Care</span>
               </li>
             </ul>
 
@@ -1439,7 +1442,7 @@ export default function HomePage() {
                 onClick={() => navigate("/contact")}
                 className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#DEF4FC] text-[#343434] border border-[#CAF1FF] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
-                <span>Talk to Concierge</span>
+                <span>Talk to Support</span>
               </button>
             </div>
           </div>
@@ -1941,7 +1944,7 @@ export default function HomePage() {
                           </span>
                         ) : (
                           <span className="text-xs font-bold text-[#575454]">
-                            Contact Concierge
+                            Contact Support
                           </span>
                         )}
                       </div>
@@ -2122,273 +2125,377 @@ export default function HomePage() {
       {/* ── Sticky-Note Tribe Reviews Section ── */}
       <TribeReviewsSection />
 
-      {/* ── Built for Residents & Hostel Owners Overview Band ── */}
-      <section className="py-16 sm:py-20 px-4 sm:px-8 bg-[#F7F7F7] border-t border-[#F1F1F1]">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] text-[11px] font-bold tracking-wider uppercase mb-3">
-              Complete ZayoStays Ecosystem
-            </span>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#343434] tracking-tight">
+      {/* ── Built for Tenants & Hostel Owners · Clean Split Feature Card & Tabbed Key Features ── */}
+      <section className="py-16 sm:py-20 px-4 sm:px-8 bg-[#FAFBFD] border-t border-slate-200/70 text-[#0F172A]">
+        <div className="max-w-6xl mx-auto">
+          {/* Section Heading */}
+          <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#111827] tracking-tight leading-tight">
               Built for{" "}
-              <span className="text-[#00AEEF]">Residents &amp; Hostel Owners</span>
+              <span className="text-[#00AEEF]">Tenants &amp; Hostel Owners</span>
             </h2>
-            <p className="text-sm text-[#575454] mt-3 leading-relaxed">
-              Whether you are searching for a clean, verified place to stay or running a multi-branch hostel business, everything connects cleanly on ZayoStays.
+            <p className="text-xs sm:text-sm text-[#575454] mt-3 leading-relaxed max-w-2xl mx-auto">
+              Whether you are finding a verified hostel stay or managing daily hostel operations, ZayoStays brings everything together cleanly.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Residents Card */}
-            <div className="bg-white rounded-3xl border border-[#CAF1FF] p-6 sm:p-8 shadow-xs flex flex-col justify-between space-y-6">
+          {/* Top Two-Panel Showcase Card */}
+          <div className="bg-white rounded-[28px] border border-slate-200/80 p-3 sm:p-4 shadow-[0_10px_35px_rgba(15,23,42,0.03)] grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+            {/* Left Soft Grey Content Panel */}
+            <div className="lg:col-span-8 bg-[#F7F8FA] rounded-[20px] p-7 sm:p-10 flex flex-col justify-between gap-6">
               <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DEF4FC] text-[#0095CE] text-[11px] font-bold uppercase tracking-wider">
-                    For Tenants &amp; Professionals
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-[#B45309] text-[10px] font-extrabold uppercase">
-                    0% Brokerage
-                  </span>
-                </div>
-                <h3 className="text-xl sm:text-2xl font-extrabold text-[#343434]">
-                  Book Verified Stays Without Middlemen
-                </h3>
-                <p className="text-xs sm:text-sm text-[#575454] leading-relaxed">
-                  Explore Ladies, Gents, and Co-Living properties across Chennai with real room photos, starting monthly pricing, high-speed Wi-Fi, dining, and guided visits.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                  {[
-                    "Search by location & category",
-                    "Schedule guided visits online",
-                    "Pre-register directly with hostel",
-                    "Instant WhatsApp concierge help",
-                  ].map((item) => (
-                    <div
-                      key={item}
-                      className="flex items-center gap-2 text-xs font-semibold text-[#343434] bg-[#F2FBFF] border border-[#DEF4FC] px-3 py-2.5 rounded-xl"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#00AEEF] shrink-0" />
-                      <span>{item}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#F1F1F1]">
-                <button
-                  type="button"
-                  onClick={() => navigate("/find-hostels")}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#00AEEF] hover:bg-[#0095CE] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
-                >
-                  <span>Explore Find Hostels</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <a
-                  href="https://wa.me/919884825258"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#FFFBEB] hover:bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] text-xs font-bold transition-colors"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>WhatsApp Concierge</span>
-                </a>
-              </div>
-            </div>
-
-            {/* Hostel Owners & Verification Card */}
-            <div className="bg-white rounded-3xl border border-[#FECACA] p-6 sm:p-8 shadow-xs flex flex-col justify-between space-y-6">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFE8E8] text-[#D13B3B] text-[11px] font-bold uppercase tracking-wider">
-                    For Hostel Owners &amp; Wardens
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-[#DEF4FC] text-[#007EB0] text-[10px] font-extrabold uppercase">
-                    10+ Partners
-                  </span>
-                </div>
-                <h3 className="text-xl sm:text-2xl font-extrabold text-[#343434]">
-                  Run Operations &amp; Verify New Check-Ins
-                </h3>
-                <p className="text-xs sm:text-sm text-[#575454] leading-relaxed">
-                  Digitize tenant admissions, automated rent &amp; EB calculations, expenses, and multi-branch teams while screening prospective tenants across the network.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                  {[
-                    "Automated rent & EB billing",
-                    "Cross-hostel resident screening",
-                    "Direct marketplace tour leads",
-                    "Role-based owner & staff portal",
-                  ].map((item) => (
-                    <div
-                      key={item}
-                      className="flex items-center gap-2 text-xs font-semibold text-[#343434] bg-[#FFF4F4] border border-[#FFE8E8] px-3 py-2.5 rounded-xl"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#E05252] shrink-0" />
-                      <span>{item}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#F1F1F1]">
-                <button
-                  type="button"
-                  onClick={() => navigate("/for-hostel-owners")}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#00AEEF] hover:bg-[#0095CE] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
-                >
-                  <span>For Hostel Owners</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate("/verification-network")}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#FFF4F4] hover:bg-[#FFE8E8] text-[#D13B3B] border border-[#FECACA] text-xs font-bold transition-colors cursor-pointer"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Verification Network</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Frequently Asked Questions & Concierge Helpdesk ── */}
-      <section className="py-16 sm:py-20 px-4 sm:px-8 bg-white border-t border-[#F1F1F1]">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          {/* Left Accordion FAQs */}
-          <div className="lg:col-span-7 space-y-5">
-            <div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#00AEEF] mb-1.5">
-                <HelpCircle className="w-3.5 h-3.5" />
-                <span>Common Questions</span>
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#343434] tracking-tight">
-                Everything You Need to Know Before Check-In
-              </h2>
-            </div>
-
-            <div className="space-y-3">
-              {[
-                {
-                  q: "Are there any brokerage or middleman fees on ZayoStays?",
-                  a: "No. ZayoStays charges 0% brokerage to tenants and working professionals. You browse verified hostels, book guided tours, or pre-register directly with the residence.",
-                },
-                {
-                  q: "How quickly can I schedule a hostel visit or reserve a bed?",
-                  a: "Click Book Visit on any residence card to pick a date and time slot in seconds, or message our concierge desk directly on WhatsApp (+91 98848 25258) for immediate guidance.",
-                },
-                {
-                  q: "How can hostel owners list rooms and use the management software?",
-                  a: "Visit our For Hostel Owners page to request onboarding or log into the Owner Portal. Our team helps set up branches, room categories, automated rent/EB billing, and digital tenant check-ins within a day.",
-                },
-                {
-                  q: "How does the ZayoStays Resident Verification Network work?",
-                  a: "Authorized partner hostels can look up prospective residents by phone number or ID proof before admission to check for prior pending dues, absconding flags, or proof-backed incident records.",
-                },
-              ].map((faq, idx) => {
-                const isOpen = openFaqIdx === idx;
-                return (
-                  <div
-                    key={faq.q}
-                    className={`rounded-2xl border transition-colors ${isOpen
-                      ? "bg-[#F2FBFF] border-[#CAF1FF]"
-                      : "bg-[#F7F7F7] border-[#F1F1F1] hover:border-[#CAF1FF]"
+                {/* Clean Role Switcher Pills */}
+                <div className="inline-flex items-center gap-1 bg-white border border-slate-200/80 rounded-full p-1 shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setActiveEcosystemRole("tenant")}
+                    className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold transition-all cursor-pointer ${activeEcosystemRole === "tenant"
+                      ? "bg-[#0F172A] text-white shadow-2xs"
+                      : "text-slate-600 hover:text-[#0F172A]"
                       }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                      aria-expanded={isOpen}
-                      className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
-                    >
-                      <span className="text-xs sm:text-sm font-extrabold text-[#343434]">
-                        {faq.q}
-                      </span>
-                      <ChevronDown
-                        aria-hidden="true"
-                        className={`w-4 h-4 text-[#00AEEF] shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180" : ""
-                          }`}
-                      />
-                    </button>
-                    {isOpen && (
-                      <div className="px-5 pb-4 text-xs sm:text-[13px] text-[#575454] leading-relaxed">
-                        {faq.a}
+                    For Tenants
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveEcosystemRole("owner")}
+                    className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold transition-all cursor-pointer ${activeEcosystemRole === "owner"
+                      ? "bg-[#0F172A] text-white shadow-2xs"
+                      : "text-slate-600 hover:text-[#0F172A]"
+                      }`}
+                  >
+                    For Hostel Owners
+                  </button>
+                </div>
+
+                <h2 className="text-3xl sm:text-4xl lg:text-[42px] font-bold text-[#111827] tracking-tight leading-[1.14]">
+                  {activeEcosystemRole === "tenant"
+                    ? "Verified stays made simple"
+                    : "Smart hostel operations tools"}
+                </h2>
+
+                <p className="text-xs sm:text-sm text-[#575454] leading-relaxed max-w-xl">
+                  {activeEcosystemRole === "tenant"
+                    ? "Finding a trusted hostel stay has never been easier. ZayoStays gives tenants verified Ladies, Gents, and Co-Living properties across Chennai with transparent monthly pricing, real room photos, Wi-Fi, dining, and guided visits."
+                    : "Running a hostel business has never been smoother. Digitize tenant admissions, automated rent & EB billing, expenses, and multi-branch teams while screening prospective tenants across the ZayoStays partner network."}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-5 pt-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      activeEcosystemRole === "tenant"
+                        ? "/find-hostels"
+                        : "/for-hostel-owners"
+                    )
+                  }
+                  className="text-sm font-bold text-[#111827] hover:text-[#00AEEF] underline underline-offset-4 decoration-[#111827]/70 hover:decoration-[#00AEEF] transition-colors cursor-pointer"
+                >
+                  {activeEcosystemRole === "tenant"
+                    ? "Get Started Now"
+                    : "Explore Owner Portal"}
+                </button>
+
+                {activeEcosystemRole === "tenant" ? (
+                  <a
+                    href="https://wa.me/919884825258"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0095CE] hover:text-[#00AEEF] transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp Support</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => navigate("/verification-network")}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0095CE] hover:text-[#00AEEF] transition-colors cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Verification Network</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Right Soft Glow Metric Box */}
+            <div className="lg:col-span-4 rounded-[20px] bg-gradient-to-br from-[#F4F6FD] via-[#EEF1FC] to-[#E4E7FB] border border-[#E2E5F8] p-7 sm:p-8 flex flex-col justify-center gap-6 relative overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-10 -right-10 w-44 h-44 rounded-full bg-[#818CF8]/30 blur-2xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-4 right-6 w-28 h-28 rounded-full bg-[#00AEEF]/15 blur-2xl"
+              />
+
+              {(activeEcosystemRole === "tenant"
+                ? [
+                  {
+                    icon: CheckCircle2,
+                    iconClass: "text-emerald-500",
+                    value: "0%",
+                    label: "Brokerage Fee",
+                  },
+                  {
+                    icon: Users,
+                    iconClass: "text-[#6366F1]",
+                    value: "1000+",
+                    label: "Verified Tenants",
+                  },
+                ]
+                : [
+                  {
+                    icon: Building2,
+                    iconClass: "text-emerald-500",
+                    value: "10+",
+                    label: "Hostel Partners",
+                  },
+                  {
+                    icon: ShieldCheck,
+                    iconClass: "text-[#6366F1]",
+                    value: "5+",
+                    label: "Chennai Areas",
+                  },
+                ]
+              ).map((stat) => {
+                const StatIcon = stat.icon;
+                return (
+                  <div key={stat.label} className="relative z-10 flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-white shadow-[0_6px_18px_rgba(15,23,42,0.06)] flex items-center justify-center shrink-0">
+                      <StatIcon className={`w-5 h-5 ${stat.iconClass}`} />
+                    </div>
+                    <div>
+                      <div className="text-2xl sm:text-[28px] font-bold text-[#111827] leading-none tracking-tight">
+                        {stat.value}
                       </div>
-                    )}
+                      <div className="text-xs font-medium text-[#64748B] mt-1.5">
+                        {stat.label}
+                      </div>
+                    </div>
                   </div>
                 );
               })}
             </div>
           </div>
 
-          {/* Right Direct Concierge CTA Card */}
-          <div className="lg:col-span-5 bg-gradient-to-br from-[#F2FBFF] via-[#FFFBEB] to-[#FFF4F4] rounded-3xl border border-[#CAF1FF] p-6 sm:p-8 shadow-sm space-y-6">
+          {/* Bottom Folder-Tab Container: KEY FEATURES */}
+          <div className="mt-5">
+            {/* Folder Tab Notch */}
+            <div className="flex items-center relative z-10 -mb-px">
+              <div className="inline-flex items-center gap-2.5 bg-white border border-slate-200/80 border-b-white rounded-t-2xl px-5 py-2.5">
+                <span className="w-3 h-3 rounded-full bg-gradient-to-tr from-[#6366F1] to-[#00AEEF] ring-4 ring-[#6366F1]/15" />
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1E293B]">
+                  Key Features
+                </span>
+              </div>
+            </div>
+
+            {/* Wide White 4-Column Divided Body */}
+            <div className="bg-white rounded-b-[26px] rounded-tr-[26px] border border-slate-200/80 p-6 sm:p-8 shadow-[0_10px_35px_rgba(15,23,42,0.03)]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-0 lg:divide-x divide-slate-200/80">
+                {(activeEcosystemRole === "tenant"
+                  ? [
+                    {
+                      title: "Location & Category Search",
+                      desc: "Filter Ladies, Gents, and Co-Living stays cleanly by area.",
+                    },
+                    {
+                      title: "Online Guided Visits",
+                      desc: "Schedule real property tour slots in seconds before moving in.",
+                    },
+                    {
+                      title: "Direct Hostel Pre-Register",
+                      desc: "Book rooms straight with owners at transparent monthly pricing.",
+                    },
+                    {
+                      title: "Instant WhatsApp Help Desk",
+                      desc: "Reach our support team anytime daily for quick assistance.",
+                    },
+                  ]
+                  : [
+                    {
+                      title: "Automated Rent & EB Billing",
+                      desc: "Calculate monthly room rent and electricity splits effortlessly.",
+                    },
+                    {
+                      title: "Cross-Hostel ID Screening",
+                      desc: "Verify prospective tenants by phone or ID across partners.",
+                    },
+                    {
+                      title: "Direct Marketplace Tour Leads",
+                      desc: "Receive verified resident enquiries with zero middlemen.",
+                    },
+                    {
+                      title: "Role-Based Staff Portal",
+                      desc: "Manage branches, expenses, and warden access securely.",
+                    },
+                  ]
+                ).map((feat) => (
+                  <div key={feat.title} className="lg:px-6 first:lg:pl-1 last:lg:pr-1">
+                    <h3 className="text-base sm:text-[18px] font-semibold text-[#111827] leading-snug tracking-tight">
+                      {feat.title}
+                    </h3>
+                    <p className="text-xs text-[#64748B] mt-2 leading-relaxed">
+                      {feat.desc}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Frequently Asked Questions · Clean Split Showcase + Direct Contact Card ── */}
+      <section className="py-16 sm:py-20 px-4 sm:px-8 bg-white border-t border-slate-200/70 text-[#111827]">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+          {/* Left Heading + Direct Contact Support Card */}
+          <div className="lg:col-span-5 flex flex-col justify-between gap-5">
             <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#FDE68A] text-[#B45309] text-[10px] font-extrabold uppercase tracking-wider mb-3">
-                <Clock className="w-3.5 h-3.5 text-[#D97706]" />
-                <span>Daily · 9:00 AM – 9:00 PM IST</span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#00AEEF] mb-2">
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>Common Questions</span>
               </span>
-              <h3 className="text-xl sm:text-2xl font-extrabold text-[#343434] leading-snug">
-                Talk Directly With ZayoStays Concierge
-              </h3>
-              <p className="text-xs sm:text-sm text-[#575454] mt-2 leading-relaxed">
-                Need quick help comparing shared vs. private rooms, scheduling a visit today, or onboarding your hostel property? Reach us right now.
+              <h2 className="text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-tight text-[#111827] leading-[1.12]">
+                Frequently asked
+                <br />
+                questions
+              </h2>
+              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed mt-3 max-w-sm">
+                Explore answers to common questions from ZayoStays tenants and partner hostel owners, or contact us directly.
               </p>
             </div>
 
-            <div className="space-y-3">
-              <a
-                href="tel:+919884825258"
-                className="w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-white hover:bg-[#DEF4FC]/60 border border-[#DEF4FC] shadow-2xs transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="w-10 h-10 rounded-xl bg-[#DEF4FC] text-[#00AEEF] flex items-center justify-center shrink-0">
-                    <Phone className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#0095CE]">
-                      Call Desk
-                    </div>
-                    <div className="text-sm font-extrabold text-[#343434]">
-                      +91 98848 25258
-                    </div>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#00AEEF]" />
-              </a>
+            {/* Direct Contact Number & WhatsApp Support Card */}
+            <div className="bg-gradient-to-br from-[#F2FBFF] via-[#FFFBEB]/85 to-[#FFF4F4]/70 rounded-2xl border border-[#CAF1FF] p-5 sm:p-6 shadow-2xs space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#FDE68A] text-[#B45309] text-[10px] font-extrabold uppercase tracking-wider">
+                  <Clock className="w-3 h-3 text-[#D97706]" />
+                  <span>Daily · 9:00 AM – 9:00 PM IST</span>
+                </span>
+              </div>
 
-              <a
-                href="https://wa.me/919884825258"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-white hover:bg-[#FEF3C7]/60 border border-[#FDE68A] shadow-2xs transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="w-10 h-10 rounded-xl bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0">
-                    <MessageCircle className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
-                      WhatsApp Desk
-                    </div>
-                    <div className="text-sm font-extrabold text-[#343434]">
-                      Chat on +91 98848 25258
+              <div className="space-y-2.5">
+                <a
+                  href="tel:+919884825258"
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white hover:bg-[#DEF4FC]/60 border border-[#DEF4FC] shadow-2xs transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="w-9 h-9 rounded-lg bg-[#DEF4FC] text-[#00AEEF] flex items-center justify-center shrink-0">
+                      <Phone className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#0095CE]">
+                        Call Desk
+                      </div>
+                      <div className="text-sm font-extrabold text-[#111827]">
+                        +91 98848 25258
+                      </div>
                     </div>
                   </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#D97706]" />
-              </a>
+                  <ArrowRight className="w-4 h-4 text-[#00AEEF]" />
+                </a>
+
+                <a
+                  href="https://wa.me/919884825258"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white hover:bg-[#FEF3C7]/60 border border-[#FDE68A] shadow-2xs transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="w-9 h-9 rounded-lg bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0">
+                      <MessageCircle className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
+                        WhatsApp Desk
+                      </div>
+                      <div className="text-sm font-extrabold text-[#111827]">
+                        Chat on +91 98848 25258
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-[#D97706]" />
+                </a>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate("/contact")}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#00AEEF] hover:bg-[#0095CE] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
+              >
+                <span>Open Full Contact &amp; Enquiry Page</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
+          </div>
 
-            <button
-              type="button"
-              onClick={() => navigate("/contact")}
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#00AEEF] hover:bg-[#0095CE] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
-            >
-              <span>Open Full Contact &amp; Enquiry Page</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+          {/* Right 6-Row Crisp Accordion Stack Matched to Left Column Height */}
+          <div className="lg:col-span-7 flex flex-col justify-between gap-3">
+            {[
+              {
+                q: "Are there any brokerage or middleman fees on ZayoStays?",
+                a: "No. ZayoStays charges 0% brokerage to tenants and working professionals. You browse verified hostels, book guided tours, or pre-register directly with the residence.",
+              },
+              {
+                q: "Which Chennai areas and stay categories do you cover?",
+                a: "We currently partner with verified Ladies, Gents, and Co-Living residences across 5+ Chennai neighborhoods including Guindy, OMR, Velachery, Adyar, and Anna Nagar.",
+              },
+              {
+                q: "How quickly can I schedule a hostel visit or reserve a bed?",
+                a: "Click Book Visit on any residence card to pick a date and time slot in seconds, or message our support team directly on WhatsApp (+91 98848 25258) for immediate guidance.",
+              },
+              {
+                q: "How does the ZayoStays Tenant Verification Network work?",
+                a: "Authorized partner hostels can verify prospective tenants by phone number or ID proof before admission to check for prior pending dues, absconding flags, or proof-backed records.",
+              },
+              {
+                q: "How can hostel owners list rooms and use the management software?",
+                a: "Visit our For Hostel Owners page or open the Portal Login to get started. Our onboarding team sets up branches, room categories, automated rent/EB billing, and digital tenant check-ins.",
+              },
+              {
+                q: "How can I contact the ZayoStays support team today?",
+                a: "Our support team is available daily from 9:00 AM – 9:00 PM IST via call or WhatsApp at +91 98848 25258, or through our Contact page for room tours and onboarding help.",
+              },
+            ].map((faq, idx) => {
+              const isOpen = openFaqIdx === idx;
+              return (
+                <div
+                  key={faq.q}
+                  className={`rounded-xl border transition-all flex-1 flex flex-col justify-center ${isOpen
+                    ? "bg-white border-[#93C5FD] shadow-[0_8px_24px_rgba(0,174,239,0.07)]"
+                    : "bg-white border-slate-200/80 hover:border-[#BAE6FD]"
+                    }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                    aria-expanded={isOpen}
+                    className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
+                  >
+                    <span className="text-sm sm:text-[15px] font-semibold text-[#111827]">
+                      {faq.q}
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`w-4 h-4 shrink-0 transition-transform duration-200 ${isOpen
+                        ? "rotate-180 text-[#0095CE]"
+                        : "text-slate-500"
+                        }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-5 sm:px-6 pb-4 text-xs sm:text-[13px] text-[#64748B] leading-relaxed">
+                      {faq.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -2601,7 +2708,7 @@ export default function HomePage() {
                   <li><button type="button" onClick={() => navigate("/find-hostels")} className="hover:text-[#00AEEF] transition-colors cursor-pointer">Find Hostels</button></li>
                   <li><button type="button" onClick={() => navigate("/for-hostel-owners")} className="hover:text-[#00AEEF] transition-colors cursor-pointer">For Hostel Owners</button></li>
                   <li><button type="button" onClick={() => navigate("/verification-network")} className="hover:text-[#00AEEF] transition-colors cursor-pointer">Verification Network</button></li>
-                  <li><button type="button" onClick={() => navigate("/contact")} className="hover:text-[#00AEEF] transition-colors cursor-pointer">Contact Concierge</button></li>
+                  <li><button type="button" onClick={() => navigate("/contact")} className="hover:text-[#00AEEF] transition-colors cursor-pointer">Contact Support</button></li>
                 </ul>
               </div>
 
@@ -2633,17 +2740,17 @@ export default function HomePage() {
             <div className="flex items-center gap-6 mt-4 sm:mt-0">
               <button type="button" onClick={() => navigate("/verification-network")} className="hover:text-[#00AEEF] cursor-pointer transition-colors">Trust &amp; Verification</button>
               <button type="button" onClick={() => navigate("/find-hostels")} className="hover:text-[#00AEEF] cursor-pointer transition-colors">All Hostels</button>
-              <button type="button" onClick={() => navigate("/contact")} className="hover:text-[#00AEEF] cursor-pointer transition-colors">Concierge Services</button>
+              <button type="button" onClick={() => navigate("/contact")} className="hover:text-[#00AEEF] cursor-pointer transition-colors">Help &amp; Support</button>
             </div>
           </div>
         </div>
       </footer>
 
-      {/* ── Floating Concierge Call FAB ── */}
+      {/* ── Floating Support Call FAB ── */}
       <div className="fixed bottom-5 left-5 z-40 flex flex-col gap-3">
         <a
           href="tel:+919884825258"
-          aria-label="Call Concierge Desk"
+          aria-label="Call Help Desk"
           className="w-12 h-12 rounded-full bg-[#0095CE] hover:bg-[#007EB0] text-white shadow-lg flex items-center justify-center transition-transform hover:scale-105"
         >
           <Phone className="w-5 h-5" />
