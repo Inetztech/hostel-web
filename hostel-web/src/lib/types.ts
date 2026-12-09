@@ -1835,6 +1835,8 @@ export interface Rent {
   paymentDate: string | null;
   advanceAmount?: number;
   registrationFeeAmount?: number;
+  excessAmount?: number;
+  creditApplied?: number;
 }
 
 export const DEFAULT_EB_RATE = 13;

@@ -43,6 +43,9 @@ export type RentRow = {
   checkInRentPending?: number;
   advanceAmount?: number;
   registrationFeeAmount?: number;
+  creditApplied?: number;   // earlier-month credit already inside paid (generated bill)
+  creditPreview?: number;   // credit that WILL be applied when this row is generated
+  excessAmount?: number;    // overpaid money on this bill still waiting for next month
   rentRecord: Rent | undefined;
   unitId: number | undefined;
   amount: number;

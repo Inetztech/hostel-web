@@ -85,6 +85,16 @@ import { RENT_PAGE_CSS } from "@/components/rent/rentPageStyles";
    • Advance is a refundable deposit: if you sum TOTAL as "rent income" anywhere,
      subtract advanceAmount there.
 
+   OVERPAYMENT CREDIT (NEW)
+   If a tenant pays more than a bill (e.g. 9,500 on 9,255) the backend keeps the
+   extra (245) as Rent.excessAmount on that bill and applies it to the NEXT
+   bill when it is generated (Rent.creditApplied, included in paidAmount):
+       Dec : total 9,255  paid 9,255  (+245 extra -> next month)
+       Jan : total 9,255  paid   245  pending 9,010
+   • Generated bill : paidAmount already contains the credit, nothing to add.
+   • Not generated  : the credit is PREVIEWED here (getAvailableCredit) so the
+     row already shows the reduced pending before "Generate" is pressed.
+
    GENERATE
    Every row without a rent record has an ACTIVE "Generate" button,
    and "ALL Generation" includes every row. If the backend refuses a
@@ -120,7 +130,8 @@ import { RENT_PAGE_CSS } from "@/components/rent/rentPageStyles";
 
    WHOLE RUPEES (payment fix)
    Every amount on this page is rounded to whole rupees, and a payment must
-   be a whole number of rupees that does not exceed the rounded outstanding.
+   be a whole number of rupees. An amount ABOVE the outstanding is allowed now:
+   the extra becomes credit for the next month.
    ══════════════════════════════════════════════════════════════════ */
 
 // When an EB bill exists for a tenant in a month BEFORE his check-in month
@@ -1231,6 +1242,20 @@ const RentPage = () => {
     return { previousPending, prevUnpaidRents };
   };
 
+  /* Unused overpaid credit from EARLIER months of this tenant.
+     e.g. Dec: paid 9,500 on 9,255 -> Rent.excessAmount = 245 waits for January.
+     The backend consumes it (and lowers excessAmount) the moment the next bill
+     is generated, so a generated bill never double-counts it: its paidAmount
+     already contains the credit. This is only used to PREVIEW rows that are
+     not generated yet. */
+  const getAvailableCredit = (tenantId: number): number => {
+    const viewIdx = year * 12 + month;
+    return (rentsByTenant.get(tenantId) ?? []).reduce((sum, r) => {
+      const idx = Number(r.rentYear) * 12 + Number(r.rentMonth);
+      return idx < viewIdx ? sum + Math.round(Number((r as any).excessAmount ?? 0)) : sum;
+    }, 0);
+  };
+
   const previousMonthsLabel = (rs: Rent[]): string =>
     [...rs]
       .sort(
@@ -1428,9 +1453,18 @@ const RentPage = () => {
         : rentPerBed + displayEB + displayDamage + dueAmt + recordAdvance + recordReg) +
         tenantPendingAmt + pendingPaid;
 
+      // Credit from an EARLIER overpayment. A generated bill already carries it
+      // inside paidAmount; a bill that is not generated yet gets a preview here.
+      const creditPreview = rentRecord
+        ? 0
+        : Math.min(
+            getAvailableCredit(Number(b.tenantId)),
+            Math.max(0, displayTotal - Math.round(rentCredit))
+          );
+
       const currentPaid   = rentRecord
         ? Math.round(Number(rentRecord.paidAmount || 0)) + pendingPaid
-        : Math.round(rentCredit);
+        : Math.round(rentCredit) + creditPreview;
       const currentStatus = normalizeStatus(rentRecord?.paymentStatus);
 
       const currentPending = rentRecord
@@ -1439,7 +1473,7 @@ const RentPage = () => {
           : currentStatus === "PARTIAL"
           ? displayTotal - currentPaid
           : displayTotal - pendingPaid
-        : Math.max(0, displayTotal - Math.round(rentCredit));
+        : Math.max(0, displayTotal - Math.round(rentCredit) - creditPreview);
 
       const { previousPending, prevUnpaidRents } =
         computePreviousPending(Number(b.tenantId), month, year);
@@ -1484,6 +1518,9 @@ const RentPage = () => {
         checkInRentPending,
         advanceAmount:         recordAdvance,
         registrationFeeAmount: recordReg,
+        creditApplied: Math.round(Number((rentRecord as any)?.creditApplied ?? 0)),
+        creditPreview,
+        excessAmount:  Math.round(Number((rentRecord as any)?.excessAmount ?? 0)),
         rentRecord,
         unitId:        room?.unitId,
         amount:        displayEB,
@@ -1594,6 +1631,8 @@ const RentPage = () => {
           pendingPaid:     orphanPendingPaid,
           advanceAmount:         Math.round(Number(r.advanceAmount || 0)),
           registrationFeeAmount: Math.round(Number(r.registrationFeeAmount || 0)),
+          creditApplied:   Math.round(Number((r as any).creditApplied ?? 0)),
+          excessAmount:    Math.round(Number((r as any).excessAmount ?? 0)),
           rentRecord:      r,
           unitId:          room?.unitId,
           amount:          recordEB,
@@ -1835,7 +1874,13 @@ const RentPage = () => {
         const checkInRentPending = Math.max(0, Math.round(rawPending - extraPending));
 
         const total = rent + fees.advance + fees.regFees + displayDamage + dueAmt + tenantPendingAmt;
-        const currentPending = Math.max(0, total - Math.round(rentCredit));
+
+        // Credit from an earlier overpayment (preview; the bill is not generated yet).
+        const creditPreview = Math.min(
+          getAvailableCredit(tid),
+          Math.max(0, total - Math.round(rentCredit))
+        );
+        const currentPending = Math.max(0, total - Math.round(rentCredit) - creditPreview);
         const { previousPending, prevUnpaidRents } = computePreviousPending(tid, month, year);
 
         return {
@@ -1852,7 +1897,7 @@ const RentPage = () => {
           dueDays:       due.dueDays,
           duePerDay:     due.perDay,
           total,
-          paid:          Math.round(rentCredit),
+          paid:          Math.round(rentCredit) + creditPreview,
           previousPending,
           previousLabel: previousMonthsLabel(prevUnpaidRents),
           currentPending,
@@ -1861,6 +1906,7 @@ const RentPage = () => {
           checkInRentPending,
           advanceAmount:         fees.advance,
           registrationFeeAmount: fees.regFees,
+          creditPreview,
           rentRecord:    undefined,
           unitId:        room.unitId,
           amount:        0,
@@ -2082,6 +2128,7 @@ const RentPage = () => {
 
     try {
       // Advance + registration are added by the backend in the check-in month.
+      // Any overpaid credit of earlier months is applied by the backend as well.
       await generateRent({
         tenantId:   String(bill.tenantId),
         roomId:     String(room.id),
@@ -2090,7 +2137,11 @@ const RentPage = () => {
         rentAmount,
         ebAmount,
       });
-      toast.success(`Rent generated for ${bill.tenantName}`);
+      toast.success(
+        (bill.creditPreview ?? 0) > 0
+          ? `Rent generated for ${bill.tenantName} (₹${new Intl.NumberFormat("en-IN").format(bill.creditPreview ?? 0)} earlier credit adjusted)`
+          : `Rent generated for ${bill.tenantName}`
+      );
       reload("light");
     } catch (e: any) {
       toast.error(e?.response?.data?.message || "Failed to generate rent");
@@ -2258,15 +2309,23 @@ const RentPage = () => {
     mode: PaymentMode,
     amount: number,
     txnId: string,
-    _bill: RentRow
+    bill: RentRow
   ) => {
     try {
+      const paid = Math.round(amount);   // whole rupees only
       await api.put(`/rents/${rent.id}/combined-payment`, {
         paymentMode: mode,
-        amount: Math.round(amount),   // whole rupees only
+        amount: paid,
         transactionId: txnId,
       });
-      toast.success("Payment recorded");
+
+      // Anything above what the row owed is kept as credit for the next month.
+      const extra = Math.max(0, paid - Math.max(0, Math.round(bill?.pending ?? 0)));
+      toast.success(
+        extra > 0
+          ? `Payment recorded — ₹${new Intl.NumberFormat("en-IN").format(extra)} extra will be adjusted in next month's rent`
+          : "Payment recorded"
+      );
       await reload("light");
     } catch (e: any) {
       toast.error(e?.response?.data?.message ?? "Payment failed");

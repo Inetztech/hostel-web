@@ -37,6 +37,7 @@ export default function RentActionCell({
 
   const handlePay = () => {
     const rawAmount = Number(localAmount);
+    if (!rentRecord) return toast.error("Generate rent first");
     if (!localMode) return toast.error("Select payment mode");
     if (!localAmount || isNaN(rawAmount) || rawAmount <= 0) {
       return toast.error("Enter valid amount");
@@ -47,13 +48,11 @@ export default function RentActionCell({
     }
     const inputAmount = rawAmount;
 
-    const outstanding = Math.round(bill.pending);
-    if (inputAmount > outstanding) {
-      toast.error(`Amount exceeds outstanding ₹${outstanding}.`);
-      return;
-    }
+    // NOTE: there is no "exceeds outstanding" check any more.
+    // An amount above the outstanding is allowed: the backend applies what is
+    // owed and keeps the extra as credit (Rent.excessAmount) for the next month.
 
-    onPayment(rentRecord!, localMode as PaymentMode, inputAmount, localTxnId, bill);
+    onPayment(rentRecord, localMode as PaymentMode, inputAmount, localTxnId, bill);
     setLocalMode("");
     setLocalAmount("");
     setLocalTxnId("");
