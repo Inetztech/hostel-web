@@ -38,6 +38,28 @@ export const HOSTEL_TYPE_BADGE_CLASSES: Record<string, string> = {
 
 export const DEFAULT_HOSTEL_IMAGE = "/images/pathway-management.jpg";
 
+/** Normalize DB/API hostel category variants into UI filter keys. */
+export const normalizeHostelType = (v?: string | null): PublicHostel["type"] | undefined => {
+  if (!v) return undefined;
+  const t = v.toUpperCase().trim().replace(/[\s_]+/g, "-");
+  return t === "GENTS" || t === "LADIES" || t === "CO-LIVING" ? t : undefined;
+};
+
+const FALLBACK_KIND: Record<string, string> = {
+  LADIES: "ladies residence",
+  GENTS: "gents residence",
+  "CO-LIVING": "co-living residence",
+};
+
+/** Generate a consistent residence overview blurb when the owner hasn't provided one. */
+export const getHostelBlurb = (h: PublicHostel): string => {
+  const own = (h.description ?? "").trim();
+  if (own) return own;
+  const place = h.location || h.city;
+  const kind = (h.type && FALLBACK_KIND[h.type]) || "residence";
+  return `${h.name} is a ${kind}${place ? ` in ${place}` : ""} with clean, comfortable rooms, Wi-Fi, daily housekeeping and a safe, friendly environment. Transparent monthly pricing and easy move-in — book a visit to see it in person.`;
+};
+
 /** Resolve backend-relative image paths into absolute URLs using the configured API origin. */
 export const resolvePublicImageUrl = (url?: string | null): string | null => {
   if (!url) return null;

@@ -21,16 +21,13 @@ import {
   getAllBranches,
   getAllFlats,
   getAllRents,
+  getTenantTransferHistory,
 } from "@/lib/store";
-
 import { Room, EBReading, Tenant, Branch, Flat, Rent } from "@/lib/types";
-
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
 import * as XLSX from "xlsx";
-
 import {
   Select,
   SelectContent,
@@ -38,7 +35,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
 import {
   Dialog,
   DialogContent,
@@ -48,478 +44,34 @@ import {
   DialogClose,
   DialogDescription,
 } from "@/components/ui/dialog";
-
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
 import { toast } from "sonner";
-import { Plus, Download, RefreshCw, Send, Trash2, ChevronLeft, ChevronRight, ChevronDown, Check, Search, X, MoreHorizontal, Zap } from "lucide-react";
+import { Plus, Download, RefreshCw, Send, Trash2, ChevronLeft, ChevronRight, Search, X, MoreHorizontal, Zap } from "lucide-react";
 import { usePropertyType } from "@/lib/propertyType";
+import {
+  BILL_CONCURRENCY,
+  BillUnit,
+  bumpPastVacancy,
+  isInformationalReading,
+  isMonthlyTenant,
+  naturalCompare,
+  PAGE_ALL,
+  runPool,
+  SearchableOption,
+  UNITS_PER_PAGE,
+} from "@/components/eb/ebHelpers";
+import SearchableSelect from "@/components/eb/EbSearchableSelect";
+import RoomFilterDropdown from "@/components/eb/EbRoomFilterDropdown";
+import { EbBillDialog, EbConfirmDialog, EbUploadDialog } from "@/components/eb/EbDialogs";
 
-const isMonthlyTenant = (t: any) => (t?.tenantStay ?? "MONTHLY") !== "DAILY";
-
-// ── PERFORMANCE ───────────────────────────────────────────────────────
-// List pages of 10 rows (as required).
-const PAGE_ALL = 10;
-// How many tenant-wise bill requests may be in flight at once.
-const BILL_CONCURRENCY = 6;
-// Rooms (or flats) shown per page. Bill requests are made ONLY for the
-// units on the current page (G1..G10, then G11..G20, ...).
-const UNITS_PER_PAGE = 10;
-
-// Runs `worker` over `items` with at most `limit` running at the same time.
-const runPool = async <T,>(
-  items: T[],
-  limit: number,
-  worker: (item: T) => Promise<void>
-) => {
-  let next = 0;
-  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      const item = items[next++];
-      await worker(item);
-    }
-  });
-  await Promise.all(runners);
-};
-
-// Natural (numeric-aware) compare so room names sort G1, G2, G3 ... G10
-// instead of G1, G10, G2.
-const naturalCompare = (a: any, b: any) =>
-  String(a ?? "").localeCompare(String(b ?? ""), undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
-
-// An "informational" row is a DAILY-stay tenant's checkout record: it is
-// shown as-is (settled units/amount vs advance) and never goes through the
-// bill endpoint.
-const isInformationalReading = (reading: any, tenant?: any) => {
-  if (reading?.tenantId == null || reading?.isCheckout !== true) return false;
-  const stay = tenant?.tenantStay ?? reading?.tenantStay ?? "MONTHLY";
-  return stay === "DAILY";
-};
-
-// VACANCY FIX: if nobody was living on this meter at the last saved
-// reading (the room was vacant), the next billing "Previous" is the
-// earliest join reading above it.
-const bumpPastVacancy = (base: number, meterTenants: any[]): number => {
-  const activeAtBase = meterTenants.some(t => {
-    const join = Number(t.joinReading ?? 0);
-    if (!Number.isFinite(join) || join > base) return false;
-    if (t.status === "Checked_Out") {
-      const co = Number(t.checkoutReading);
-      return Number.isFinite(co) && co > base;
-    }
-    return true;
-  });
-  if (activeAtBase) return base;
-
-  const laterJoins = meterTenants
-    .map(t => Number(t.joinReading))
-    .filter(v => Number.isFinite(v) && v > base);
-
-  return laterJoins.length > 0 ? Math.min(...laterJoins) : base;
-};
-
-// One page-unit: a standalone room, a flat (shared meter), or a DAILY
-// tenant's checkout record. Pagination works on these, sorted naturally.
-type BillUnit = {
-  key: string;
-  kind: "info" | "flat" | "room";
-  sortKey: string;
-  r: EBReading;
-};
-
-/* ══════════════════════════════════════════════════════════════════
-   SEARCHABLE SELECT (Room / Flat inside the Add EB Reading dialog)
-   ══════════════════════════════════════════════════════════════════ */
-type SearchableOption = { value: string; label: string; hint?: string };
-
-const SearchableSelect = ({
-  value,
-  onChange,
-  options,
-  placeholder = "Select",
-  searchPlaceholder = "Search...",
-  ariaLabel,
-  disabled = false,
-  emptyText = "No results found",
-  noun = "result",
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  options: SearchableOption[];
-  placeholder?: string;
-  searchPlaceholder?: string;
-  ariaLabel: string;
-  disabled?: boolean;
-  emptyText?: string;
-  noun?: string;
-}) => {
-  const [open, setOpen] = useState(false);
-  const [term, setTerm] = useState("");
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [dropUp, setDropUp] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
-
-  const trimmed = term.trim().toLowerCase();
-
-  const filtered = useMemo(
-    () => (trimmed
-      ? options.filter(o => o.label.toLowerCase().includes(trimmed))
-      : options),
-    [options, trimmed]
-  );
-
-  const selected = options.find(o => o.value === value);
-
-  const closeMenu = useCallback(() => {
-    setOpen(false);
-    setTerm("");
-    setActiveIdx(0);
-  }, []);
-
-  const openMenu = () => {
-    if (disabled) return;
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect) {
-      const spaceBelow = window.innerHeight - rect.bottom;
-      setDropUp(spaceBelow < 320 && rect.top > spaceBelow);
-    }
-    const idx = options.findIndex(o => o.value === value);
-    setActiveIdx(idx >= 0 ? idx : 0);
-    setOpen(true);
-  };
-
-  const pick = (v: string) => {
-    onChange(v);
-    closeMenu();
-    triggerRef.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const handle = (e: PointerEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) closeMenu();
-    };
-    document.addEventListener("pointerdown", handle);
-    return () => document.removeEventListener("pointerdown", handle);
-  }, [open, closeMenu]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        e.preventDefault();
-        closeMenu();
-        triggerRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, closeMenu]);
-
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open || !listRef.current) return;
-    const el = listRef.current.querySelector<HTMLElement>(`[data-idx="${activeIdx}"]`);
-    el?.scrollIntoView({ block: "nearest" });
-  }, [activeIdx, open]);
-
-  useEffect(() => {
-    setActiveIdx(i => Math.min(i, Math.max(filtered.length - 1, 0)));
-  }, [filtered.length]);
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActiveIdx(i => Math.min(i + 1, Math.max(filtered.length - 1, 0)));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveIdx(i => Math.max(i - 1, 0));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const item = filtered[activeIdx];
-      if (item) pick(item.value);
-    }
-  };
-
-  return (
-    <div className="eb-ss" ref={wrapRef}>
-      <button
-        type="button"
-        ref={triggerRef}
-        className="eb-ss-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={ariaLabel}
-        disabled={disabled}
-        onClick={() => (open ? closeMenu() : openMenu())}
-      >
-        <span className={`eb-ss-trigger-label ${selected ? "" : "placeholder"}`}>
-          {selected ? selected.label : placeholder}
-        </span>
-        {selected?.hint && <span className="eb-ss-badge">{selected.hint}</span>}
-        <ChevronDown size={16} aria-hidden="true" className={`eb-ss-chevron ${open ? "open" : ""}`} />
-      </button>
-
-      {open && (
-        <div className={`eb-ss-menu ${dropUp ? "up" : ""}`}>
-          <div className="eb-ss-search">
-            <Search size={14} color="#64748b" className="shrink-0" aria-hidden="true" />
-            <input
-              ref={inputRef}
-              type="text"
-              aria-label={searchPlaceholder}
-              placeholder={searchPlaceholder}
-              value={term}
-              onChange={e => { setTerm(e.target.value); setActiveIdx(0); }}
-              onKeyDown={handleKeyDown}
-            />
-            {term && (
-              <button
-                type="button"
-                className="eb-ss-search-clear"
-                aria-label="Clear search"
-                onClick={() => { setTerm(""); setActiveIdx(0); inputRef.current?.focus(); }}
-              >
-                <X size={13} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          <div className="eb-ss-list" role="listbox" aria-label={ariaLabel} ref={listRef}>
-            {filtered.map((item, idx) => {
-              const isSelected = item.value === value;
-              return (
-                <button
-                  type="button"
-                  key={item.value}
-                  role="option"
-                  aria-selected={isSelected}
-                  data-idx={idx}
-                  className={`eb-ss-item ${isSelected ? "selected" : ""} ${idx === activeIdx ? "active" : ""}`}
-                  onMouseEnter={() => setActiveIdx(idx)}
-                  onClick={() => pick(item.value)}
-                >
-                  <span className="eb-ss-check">{isSelected && <Check size={14} aria-hidden="true" />}</span>
-                  <span className="eb-ss-item-label">{item.label}</span>
-                  {item.hint && <span className="eb-ss-badge">{item.hint}</span>}
-                </button>
-              );
-            })}
-            {filtered.length === 0 && <div className="eb-ss-empty">{emptyText}</div>}
-          </div>
-
-          {filtered.length > 0 && (
-            <div className="eb-ss-footer">
-              {filtered.length} {noun}{filtered.length > 1 ? "s" : ""}
-              {trimmed && options.length !== filtered.length ? ` of ${options.length}` : ""}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
-
-/* ══════════════════════════════════════════════════════════════════
-   SEARCHABLE ROOM FILTER (toolbar "All Rooms" dropdown)
-   ══════════════════════════════════════════════════════════════════ */
-const RoomFilterDropdown = ({
-  value, onChange, options,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  options: Room[];
-}) => {
-  const [open, setOpen] = useState(false);
-  const [term, setTerm] = useState("");
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 220 });
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
-
-  const trimmed = term.trim().toLowerCase();
-
-  const sortedOptions = useMemo(
-    () => [...options].sort((a, b) => naturalCompare(a.roomNumber, b.roomNumber)),
-    [options]
-  );
-
-  const filtered = useMemo(
-    () => (trimmed
-      ? sortedOptions.filter((r) => String(r.roomNumber ?? "").toLowerCase().includes(trimmed))
-      : sortedOptions),
-    [sortedOptions, trimmed]
-  );
-
-  const items = useMemo(
-    () => [
-      ...(trimmed ? [] : [{ id: "all", label: "All Rooms" }]),
-      ...filtered.map((r) => ({ id: String(r.id), label: String(r.roomNumber) })),
-    ],
-    [filtered, trimmed]
-  );
-
-  const selectedLabel =
-    value === "all"
-      ? "All Rooms"
-      : (options.find((r) => String(r.id) === value)?.roomNumber ?? "Room");
-
-  const closeMenu = useCallback(() => {
-    setOpen(false);
-    setTerm("");
-    setActiveIdx(0);
-  }, []);
-
-  const openMenu = () => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect) {
-      const width = Math.min(Math.max(rect.width, 220), window.innerWidth - 16);
-      const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-      setMenuPos({ top: rect.bottom + 4, left, width });
-    }
-    setOpen(true);
-  };
-
-  const pick = (id: string) => {
-    onChange(id);
-    closeMenu();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const handle = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) closeMenu();
-    };
-    document.addEventListener("mousedown", handle);
-    return () => document.removeEventListener("mousedown", handle);
-  }, [open, closeMenu]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onScroll = (e: Event) => {
-      if (listRef.current && e.target instanceof Node && listRef.current.contains(e.target)) return;
-      closeMenu();
-    };
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", closeMenu);
-    return () => {
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", closeMenu);
-    };
-  }, [open, closeMenu]);
-
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open || !listRef.current) return;
-    const el = listRef.current.querySelector<HTMLElement>(`[data-idx="${activeIdx}"]`);
-    el?.scrollIntoView({ block: "nearest" });
-  }, [activeIdx, open]);
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActiveIdx((i) => Math.min(i + 1, Math.max(items.length - 1, 0)));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveIdx((i) => Math.max(i - 1, 0));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const item = items[activeIdx];
-      if (item) pick(item.id);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      closeMenu();
-    }
-  };
-
-  return (
-    <div className="eb-room-dd w-[150px]" ref={wrapRef}>
-      <button
-        type="button"
-        ref={triggerRef}
-        className="eb-room-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label="Filter by room"
-        onClick={() => (open ? closeMenu() : openMenu())}
-      >
-        <span className="eb-room-trigger-label">{selectedLabel}</span>
-        <ChevronDown size={16} aria-hidden="true" className={`eb-room-chevron ${open ? "open" : ""}`} />
-      </button>
-
-      {open && (
-        <div className="eb-room-menu" style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}>
-          <div className="eb-room-search">
-            <Search size={14} color="#64748b" className="shrink-0" aria-hidden="true" />
-            <input
-              ref={inputRef}
-              type="text"
-              aria-label="Search rooms"
-              placeholder="Search room..."
-              value={term}
-              onChange={(e) => { setTerm(e.target.value); setActiveIdx(0); }}
-              onKeyDown={handleKeyDown}
-            />
-            {term && (
-              <button
-                type="button"
-                className="eb-room-search-clear"
-                aria-label="Clear room search"
-                onClick={() => { setTerm(""); setActiveIdx(0); inputRef.current?.focus(); }}
-              >
-                <X size={13} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          <div className="eb-room-list" role="listbox" aria-label="Rooms" ref={listRef}>
-            {items.map((item, idx) => {
-              const isSelected = item.id === value;
-              return (
-                <button
-                  type="button"
-                  key={item.id}
-                  role="option"
-                  aria-selected={isSelected}
-                  data-idx={idx}
-                  className={`eb-room-item ${isSelected ? "selected" : ""} ${idx === activeIdx ? "active" : ""}`}
-                  onMouseEnter={() => setActiveIdx(idx)}
-                  onClick={() => pick(item.id)}
-                >
-                  <span className="eb-room-check">{isSelected && <Check size={14} aria-hidden="true" />}</span>
-                  {item.label}
-                </button>
-              );
-            })}
-            {filtered.length === 0 && (
-              <div className="eb-room-empty">No rooms found</div>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
+// Set to true to log the raw bills the backend returns for each room/flat.
+// Useful to tell a backend problem apart from a display problem.
+const DEBUG_EB_BILLS = false;
 
 const EBReadingsPage = () => {
   const role     = getUserRole()?.toUpperCase();
@@ -555,6 +107,12 @@ const EBReadingsPage = () => {
   const [billsLoading, setBillsLoading] = useState(false);
   // PERF: caches hold PROMISES, so two callers asking for the same bill share ONE request.
   const billCacheRef = useRef<Map<string, Promise<any[]>>>(new Map());
+
+  // ROOM TRANSFERS: completed transfer history per tenant (loaded lazily for
+  // the tenants of the current page) so a transferred tenant's old-room and
+  // new-room rows can be flagged and totalled.
+  const [transferMap, setTransferMap] = useState<Record<number, any[]>>({});
+  const transferCacheRef = useRef<Map<number, Promise<any[]>>>(new Map());
 
   const [currentPage, setCurrentPage] = useState(0);
 
@@ -1055,6 +613,8 @@ const EBReadingsPage = () => {
   const reload = async () => {
     billCacheRef.current.clear();
     rowsCacheRef.current.clear();
+    transferCacheRef.current.clear();
+    setTransferMap({});
     cacheGenRef.current += 1;
 
     const [
@@ -1173,10 +733,14 @@ const EBReadingsPage = () => {
   }, [formRoomId, allReadings, getRoomStartingReading, getRoomStartingACReading]);
 
   /* ─── BUILD TENANT BILL ROWS (CURRENT PAGE ONLY) ───────────
-     Only the 10 rooms/flats on the current page are fetched (parallel,
+     Only the rooms/flats on the current page are fetched (parallel,
      BILL_CONCURRENCY at a time). Promises are cached so duplicate callers
-     share one request; the previous-month bill is started in parallel;
-     the NEXT page is warmed quietly in the background. */
+     share one request; the NEXT page is warmed quietly in the background.
+
+     Each month shows ONLY the bill its own meter window produces. The backend
+     already floors the window to the previous month's close and shares
+     transfer-out segments, so nothing is carried from or deferred to
+     another month here. */
   useEffect(() => {
     let cancelled = false;
     const gen = cacheGenRef.current;
@@ -1222,131 +786,6 @@ const EBReadingsPage = () => {
         });
       }
       return p;
-    };
-
-    const pm = selMonth === 1 ? 12 : selMonth - 1;
-    const py = selMonth === 1 ? selYear - 1 : selYear;
-    const nm = selMonth === 12 ? 1 : selMonth + 1;
-    const ny = selMonth === 12 ? selYear + 1 : selYear;
-    const prevLabel = new Date(py, pm - 1, 1).toLocaleString("en-US", {
-      month: "short",
-      year: "numeric",
-    });
-    const billedPrev = new Set(
-      allRents
-        .filter(x => Number(x.rentMonth) === pm && Number(x.rentYear) === py)
-        .map(x => Number(x.tenantId))
-    );
-    const billedCurrent = new Set(
-      allRents
-        .filter(x => Number(x.rentMonth) === selMonth && Number(x.rentYear) === selYear)
-        .map(x => Number(x.tenantId))
-    );
-
-    const nextMonthHasReading = (flatId: number | null | undefined, roomId: number | null | undefined) =>
-      allReadings.some(
-        x =>
-          Number(x.month) === nm &&
-          Number(x.year) === ny &&
-          x.isCheckout !== true &&
-          (flatId != null ? Number(x.flatId) === Number(flatId) : Number(x.roomId) === Number(roomId))
-      );
-
-    // True when this room/flat has a normal (non-checkout) reading in the
-    // SELECTED month. A month that holds only a checkout reading has not
-    // been fully read yet, so its still-living tenants are not billed here.
-    const hasGenuineReadingThisMonth = (
-      flatId: number | null | undefined,
-      roomId: number | null | undefined
-    ) => {
-      const flatRoomIds = flatId != null
-        ? new Set(rooms.filter(rm => Number(rm.flatId) === Number(flatId)).map(rm => Number(rm.id)))
-        : null;
-      return allReadings.some(
-        x =>
-          Number(x.month) === selMonth &&
-          Number(x.year) === selYear &&
-          x.isCheckout !== true &&
-          (flatId != null
-            ? Number(x.flatId) === Number(flatId) ||
-              (x.roomId != null && flatRoomIds!.has(Number(x.roomId)))
-            : Number(x.roomId) === Number(roomId))
-      );
-    };
-
-    const prevMonthHasReading = (flatId: number | null | undefined, roomId: number | null | undefined) => {
-      const flatRoomIds = flatId != null
-        ? new Set(rooms.filter(rm => Number(rm.flatId) === Number(flatId)).map(rm => Number(rm.id)))
-        : null;
-      return allReadings.some(
-        x =>
-          Number(x.month) === pm &&
-          Number(x.year) === py &&
-          (flatId != null
-            ? Number(x.flatId) === Number(flatId) ||
-              (x.roomId != null && flatRoomIds!.has(Number(x.roomId)))
-            : Number(x.roomId) === Number(roomId))
-      );
-    };
-
-    const deferredToNextMonth = (
-      tenantId: any,
-      flatId: number | null | undefined,
-      roomId: number | null | undefined
-    ) => {
-      if (tenantId == null) return false;
-      const t = tenantById.get(Number(tenantId));
-      if (!t || t.status === "Checked_Out") return false;
-      if (billedCurrent.has(Number(tenantId))) return false;
-
-      // The month holds ONLY a checkout reading -> the active tenant is not
-      // billed yet. Hide them now; their share is carried into the next
-      // month's bill.
-      if (!hasGenuineReadingThisMonth(flatId, roomId)) return true;
-
-      return nextMonthHasReading(flatId, roomId);
-    };
-
-    // Starts the previous-month request EARLY, in parallel with this month's.
-    const startPrev = (params: { flatId?: number; roomId?: number }): Promise<any[] | null> | undefined =>
-      prevMonthHasReading(params.flatId ?? null, params.roomId ?? null)
-        ? fetchBills({ ...params, month: pm, year: py }).catch(() => null)
-        : undefined;
-
-    const carryPrevious = async (
-      rows: any[],
-      params: { flatId?: number; roomId?: number },
-      prefetched?: Promise<any[] | null>
-    ) => {
-      const candidates = rows.filter(
-        row =>
-          row.tenantId != null &&
-          !row.checkedOut &&
-          !billedPrev.has(Number(row.tenantId))
-      );
-      if (candidates.length === 0) return;
-      if (!prevMonthHasReading(params.flatId ?? null, params.roomId ?? null)) return;
-
-      let prevBills: any[] = [];
-      try {
-        const early = prefetched ? await prefetched : null;
-        prevBills = early ?? (await fetchBills({ ...params, month: pm, year: py }));
-      } catch {
-        return;
-      }
-
-      for (const row of candidates) {
-        const pb = prevBills.find(b => Number(b.tenantId) === Number(row.tenantId));
-        const amt = Number(pb?.amount ?? 0);
-        if (!pb || !(amt > 0)) continue;
-
-        row.carriedUnits  = Number(pb.totalUnits ?? 0);
-        row.carriedAmount = amt;
-        row.carriedLabel  = prevLabel;
-        row.previousReading = pb.previousReading ?? row.previousReading;
-        row.unitsConsumed = Number(row.unitsConsumed ?? 0) + row.carriedUnits;
-        row.tenantAmount  = Number(row.tenantAmount ?? 0) + amt;
-      }
     };
 
     const monthlyIds = new Set(monthlyTenants.map(t => Number(t.id)));
@@ -1402,6 +841,7 @@ const EBReadingsPage = () => {
         acCurrentReading: r.acCurrentReading,
         unitsConsumed: grossUnits,
         tenantAmount: grossAmount,
+        ebRate: rate,
         advancePaid,
         netAmount,
         informational: true,
@@ -1409,17 +849,21 @@ const EBReadingsPage = () => {
     };
 
     const buildFlatRows = async (r: EBReading): Promise<any[]> => {
-      const prevP = startPrev({ flatId: r.flatId! });
       const bills = await fetchBills({
         flatId: r.flatId!,
         month: r.month,
         year: r.year,
       });
+
+      if (DEBUG_EB_BILLS) {
+        console.log("EB bills (flat)", r.flatId, r.month, r.year,
+          bills.map((b: any) => [b.tenantName, b.roomNumber, b.previousReading, b.currentReading, b.totalUnits, b.amount]));
+      }
+
       const rows: any[] = [];
 
       bills
         .filter((b: any) => b.tenantId == null || monthlyIds.has(Number(b.tenantId)))
-        .filter((b: any) => !deferredToNextMonth(b.tenantId, r.flatId, null))
         .forEach((b: any) => {
           const billTenant = b.tenantId != null ? tenantById.get(Number(b.tenantId)) : undefined;
           rows.push({
@@ -1439,10 +883,10 @@ const EBReadingsPage = () => {
             acCurrentReading: b.acCurrentReading,
             unitsConsumed: b.totalUnits,
             tenantAmount: b.amount,
+            ebRate: Number((r as any).ebRate ?? 0) || null,
           });
         });
 
-      await carryPrevious(rows, { flatId: r.flatId! }, prevP);
       return rows;
     };
 
@@ -1450,18 +894,19 @@ const EBReadingsPage = () => {
       const room = rooms.find(rm => rm.id === r.roomId);
       if (!room) return [];
 
-      const prevP = startPrev({ roomId: r.roomId! });
       const bills = await fetchBills({
         roomId: r.roomId!,
         month: r.month,
         year: r.year,
       });
 
-      const allMatched = bills.filter(
+      if (DEBUG_EB_BILLS) {
+        console.log("EB bills (room)", r.roomId, r.month, r.year,
+          bills.map((b: any) => [b.tenantName, b.roomNumber, b.previousReading, b.currentReading, b.totalUnits, b.amount]));
+      }
+
+      const matchedBills = bills.filter(
         (b: any) => b.tenantId == null || monthlyIds.has(Number(b.tenantId))
-      );
-      const matchedBills = allMatched.filter(
-        (b: any) => !deferredToNextMonth(b.tenantId, null, r.roomId)
       );
 
       const rows: any[] = [];
@@ -1486,9 +931,10 @@ const EBReadingsPage = () => {
             acCurrentReading: b.acCurrentReading,
             unitsConsumed: Number(b.totalUnits ?? 0),
             tenantAmount: b.amount,
+            ebRate: Number((r as any).ebRate ?? 0) || null,
           });
         });
-      } else if (allMatched.length === 0) {
+      } else if (bills.length === 0) {
         rows.push({
           id: r.id,
           roomId: room.id,
@@ -1507,10 +953,10 @@ const EBReadingsPage = () => {
               ? Number(r.currentReading) - Number(r.previousReading)
               : 0,
           tenantAmount: 0,
+          ebRate: Number((r as any).ebRate ?? 0) || null,
         });
       }
 
-      await carryPrevious(rows, { roomId: r.roomId! }, prevP);
       return rows;
     };
 
@@ -1570,7 +1016,47 @@ const EBReadingsPage = () => {
     run();
 
     return () => { cancelled = true; };
-  }, [pageUnits, billUnits, currentPage, roomMap, rooms, monthlyTenants, tenantById, tenants, calculateInformationalShare, allRents, allReadings, selMonth, selYear]);
+  }, [pageUnits, billUnits, currentPage, roomMap, rooms, monthlyTenants, tenantById, tenants, calculateInformationalShare, allReadings, selMonth, selYear]);
+
+  /* ─── ROOM TRANSFER HISTORY (tenants of the CURRENT PAGE only) ───────
+     Loaded lazily and cached per tenant. Used only to flag the old-room /
+     new-room rows of a transferred tenant; billing itself comes from the
+     backend. A failed lookup just means no flag is shown. */
+  useEffect(() => {
+    let cancelled = false;
+
+    const ids = Array.from(
+      new Set(
+        tenantRows
+          .filter(r => r.tenantId != null && !r.informational)
+          .map(r => Number(r.tenantId))
+      )
+    );
+    if (ids.length === 0) return;
+
+    const load = (id: number): Promise<any[]> => {
+      let p = transferCacheRef.current.get(id);
+      if (!p) {
+        p = getTenantTransferHistory(id)
+          .then(list =>
+            (list ?? []).filter(
+              (tr: any) => String(tr.status ?? "COMPLETED").toUpperCase() === "COMPLETED"
+            )
+          )
+          .catch(() => []);
+        transferCacheRef.current.set(id, p);
+      }
+      return p;
+    };
+
+    runPool(ids, 4, async id => {
+      const list = await load(id);
+      if (cancelled) return;
+      setTransferMap(prev => (prev[id] ? prev : { ...prev, [id]: list }));
+    });
+
+    return () => { cancelled = true; };
+  }, [tenantRows]);
 
   /* ─── ADD READING ───────────────────────────────────────── */
   const handleAdd = async () => {
@@ -1880,6 +1366,44 @@ const EBReadingsPage = () => {
       data = data.filter(row => String(row.roomId) === String(selectedRoomId));
     }
 
+    // ROOM TRANSFERS: a transferred tenant owns ONE bill for the month. When
+    // the old-room row and the current-room row are both here, fold the
+    // old-room row(s) into the row of the tenant's CURRENT room, so the tenant
+    // is listed once with the combined units / amount (e.g. 10u + 25u = 35u).
+    const byTenant = new Map<number, any[]>();
+    data.forEach(row => {
+      if (row.tenantId == null || row.informational) return;
+      const k = Number(row.tenantId);
+      byTenant.set(k, [...(byTenant.get(k) ?? []), row]);
+    });
+
+    const folded = new Map<any, any>();
+    const absorbed = new Set<any>();
+    byTenant.forEach((list, tid) => {
+      if (list.length < 2) return;
+      const currentRoomId = tenantById.get(tid)?.roomId;
+      if (currentRoomId == null) return;
+      const home = list.find(r => String(r.roomId) === String(currentRoomId));
+      if (!home) return;
+      const others = list.filter(r => r !== home);
+
+      folded.set(home, {
+        ...home,
+        unitsConsumed: list.reduce((s, r) => s + Number(r.unitsConsumed ?? 0), 0),
+        tenantAmount:  list.reduce((s, r) => s + Number(r.tenantAmount ?? 0), 0),
+        mergedParts: others.map(o => ({
+          roomNumber: roomMap[String(o.roomId)] || o.roomNumber,
+          units: Number(o.unitsConsumed ?? 0),
+          amount: Number(o.tenantAmount ?? 0),
+        })),
+      });
+      others.forEach(o => absorbed.add(o));
+    });
+
+    if (absorbed.size > 0) {
+      data = data.filter(r => !absorbed.has(r)).map(r => folded.get(r) ?? r);
+    }
+
     const roomLabelOf = (row: any) =>
       String(roomMap[String(row.roomId)] || row.roomNumber || "");
 
@@ -1888,7 +1412,51 @@ const EBReadingsPage = () => {
       if (byRoom !== 0) return byRoom;
       return naturalCompare(a.tenantName ?? "", b.tenantName ?? "");
     });
-  }, [tenantRows, selectedBranch, selectedFlatId, rooms, selectedRoomId, roomMap]);
+  }, [tenantRows, selectedBranch, selectedFlatId, rooms, selectedRoomId, roomMap, tenantById]);
+
+  /* ─── ROOM TRANSFER DISPLAY HELPERS ─────────────────────── */
+
+  // Combined units / amount of ONE tenant across every room row on this page.
+  // Transferred tenants are already folded into one row above, so this only
+  // matters when a fold was not possible (e.g. rows on different pages).
+  const tenantTotals = useMemo(() => {
+    const m = new Map<number, { units: number; amount: number; count: number }>();
+    filteredTenantRows.forEach(row => {
+      if (row.tenantId == null || row.informational) return;
+      const k = Number(row.tenantId);
+      const c = m.get(k) ?? { units: 0, amount: 0, count: 0 };
+      c.units  += Number(row.unitsConsumed ?? 0);
+      c.amount += Number(row.tenantAmount ?? 0);
+      c.count  += 1;
+      m.set(k, c);
+    });
+    return m;
+  }, [filteredTenantRows]);
+
+  const getTransferNote = (row: any): string | null => {
+    if (row.tenantId == null || row.informational) return null;
+    const list = transferMap[Number(row.tenantId)];
+    if (!list?.length) return null;
+
+    const rid = Number(row.roomId);
+    const out = list.find(tr => Number(tr.previousRoomId ?? tr.previousRoom?.id) === rid);
+    const inn = list.find(tr => Number(tr.newRoomId ?? tr.newRoom?.id) === rid);
+
+    if (out) {
+      const fin = out.previousRoomFinalReading;
+      const curr = Number(row.currentReading ?? 0);
+      // Show the reading THIS month's row actually bills to (never above it).
+      const billedTill = fin != null ? (curr > 0 ? Math.min(Number(fin), curr) : fin) : null;
+      return `Transferred out${out.effectiveDate ? ` on ${out.effectiveDate}` : ""}` +
+        (billedTill != null ? ` · billed here till reading ${billedTill}` : "");
+    }
+    if (inn) {
+      const join = inn.newRoomJoinReading;
+      return `Transferred in${inn.effectiveDate ? ` on ${inn.effectiveDate}` : ""}` +
+        (join != null ? ` · billed from reading ${join}` : "");
+    }
+    return null;
+  };
 
   const selectedRoomObj = useMemo(
     () => rooms.find(r => String(r.id) === String(formRoomId)),
@@ -1983,7 +1551,7 @@ const EBReadingsPage = () => {
         .eb-panel-header { padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid #f1f5f9; }
         .eb-panel-title { font-size: 16px; font-weight: 700; color: #0f172a; }
 
-        .eb-table { width: 100%; border-collapse: collapse; min-width: 900px; }
+        .eb-table { width: 100%; border-collapse: collapse; min-width: 960px; }
         .eb-table th { font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; padding: 14px 20px; text-align: left; border-bottom: 1px solid #f1f5f9; background: #fafafa; letter-spacing: 0.5px; }
         .eb-table td { padding: 14px 20px; border-bottom: 1px solid #f8fafc; vertical-align: middle; }
         .eb-table tr:hover { background: #fdfcff; }
@@ -2093,6 +1661,8 @@ const EBReadingsPage = () => {
 
         .eb-row-informational td { background: #fcfdff; }
         .eb-daily-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; color: #0369a1; background: #f0f9ff; border: 1px solid #bae6fd; letter-spacing: 0.3px; }
+        .eb-transfer-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; color: #7c3aed; background: #f5f3ff; border: 1px solid #ddd6fe; letter-spacing: 0.3px; }
+        .eb-transfer-total { color: #5200FF; font-weight: 600; }
 
         .eb-action-btn { width: 28px; height: 28px; min-width: 28px; border-radius: 6px; border: 1px solid #e2e8f0; display: inline-flex; align-items: center; justify-content: center; color: #475569; background: #fff; cursor: pointer; transition: all 0.2s; flex-shrink: 0; padding: 0; line-height: 0; font-size: 12px; font-weight: 600; }
         .eb-action-btn:focus-visible { outline: 2px solid #5200FF; outline-offset: 2px; }
@@ -2178,7 +1748,7 @@ const EBReadingsPage = () => {
           .eb-filters [role="combobox"] { width: 100%; min-width: 0; font-size: 12px; padding-left: 8px; padding-right: 8px; }
           .eb-room-trigger { font-size: 12px; padding: 0 8px; }
           .eb-filters > button { justify-self: start; min-height: 36px; }
-          .eb-table { min-width: 900px; }
+          .eb-table { min-width: 960px; }
           .eb-table th, .eb-table td { padding: 12px 14px; }
           .eb-mobile-pagination { padding: 12px !important; gap: 10px; flex-wrap: wrap; }
           .eb-mobile-pagination > div { min-width: 0; }
@@ -2301,6 +1871,7 @@ const EBReadingsPage = () => {
                   <thead>
                     <tr>
                       <th scope="col">ROOM / BED</th>
+                      <th scope="col">TENANT</th>
                       <th scope="col">PREV READING</th>
                       <th scope="col">CURR READING</th>
                       <th scope="col">UNITS</th>
@@ -2312,7 +1883,7 @@ const EBReadingsPage = () => {
                   <tbody>
                     {filteredTenantRows.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="text-center py-12 eb-empty">
+                        <td colSpan={8} className="text-center py-12 eb-empty">
                           {billsLoading ? "Loading EB bills…" : "No EB readings found."}
                         </td>
                       </tr>
@@ -2337,6 +1908,12 @@ const EBReadingsPage = () => {
                           ? (netAmount > 0 ? "Pay" : netAmount < 0 ? "Refund" : "Settled")
                           : (row.tenantAmount ? "Pending" : "Not Read");
 
+                        const transferNote = getTransferNote(row);
+                        const mergedParts: { roomNumber: string; units: number; amount: number }[] =
+                          row.mergedParts ?? [];
+                        const totals = row.tenantId != null ? tenantTotals.get(Number(row.tenantId)) : undefined;
+                        const showCombined = !!transferNote && !!totals && totals.count > 1;
+
                         return (
                           <tr
                             key={`${row.id ?? "no-id"}-${row.roomId ?? "no-room"}-${row.tenantId ?? "no-tenant"}-${i}`}
@@ -2347,19 +1924,32 @@ const EBReadingsPage = () => {
                                 {rName}
                                 {informational && <span className="eb-daily-tag">DAILY</span>}
                               </div>
-                              <div className="eb-tenant-name">
+                            </td>
+                            <td>
+                              <div className="eb-room-name">
                                 {tenantName}
-                                {(informational || row.checkedOut) && " — checked out"}
-                                {row.movedTo && ` — moved to ${row.movedTo}`}
+                                {(transferNote || mergedParts.length > 0) && <span className="eb-transfer-tag">TRANSFER</span>}
                               </div>
+                              {(informational || row.checkedOut) && (
+                                <div className="eb-tenant-name">Checked out</div>
+                              )}
+                              {row.movedTo && !transferNote && (
+                                <div className="eb-tenant-name">Moved to {row.movedTo}</div>
+                              )}
+                              {transferNote && <div className="eb-tenant-name">{transferNote}</div>}
+                              {mergedParts.map((p, idx) => (
+                                <div key={`${p.roomNumber}-${idx}`} className="eb-tenant-name">
+                                  Includes {Math.round(p.units)}u · ₹{new Intl.NumberFormat("en-IN").format(Math.round(p.amount))} from {p.roomNumber}
+                                </div>
+                              ))}
                             </td>
                             <td><span className="eb-reading-val">{prev}</span></td>
                             <td><span className="eb-reading-val">{curr || "—"}</span></td>
                             <td>
                               <span className="eb-reading-val">{units || "—"}</span>
-                              {row.carriedAmount > 0 && (
-                                <div className="eb-tenant-name" style={{ marginTop: 2 }}>
-                                  incl. {row.carriedLabel}: {Math.round(row.carriedUnits)}u · ₹{new Intl.NumberFormat("en-IN").format(Math.round(row.carriedAmount))}
+                              {showCombined && (
+                                <div className="eb-tenant-name eb-transfer-total">
+                                  Total across rooms: {Math.round(totals!.units)}u · ₹{new Intl.NumberFormat("en-IN").format(Math.round(totals!.amount))}
                                 </div>
                               )}
                             </td>
@@ -2702,99 +2292,25 @@ const EBReadingsPage = () => {
         )}
       </div>
 
-      {/* ── Bill Dialog */}
-      <Dialog open={billOpen} onOpenChange={setBillOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-hidden rounded-2xl p-0 [&>button]:hidden">
-          <div className="relative max-h-[90vh] overflow-y-auto p-6">
-            <DialogClose asChild>
-              <button
-                type="button"
-                aria-label="Close"
-                className="absolute right-4 top-4 z-10 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-              </button>
-            </DialogClose>
-            <DialogHeader>
-              <DialogTitle>EB Bill - Room {billRoom}</DialogTitle>
-              <DialogDescription>Tenant wise electricity bill</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3 max-h-[400px] overflow-y-auto">
-              {tenantBills.length === 0 && (
-                <p className="text-sm text-muted-foreground">No tenant bill found</p>
-              )}
-              {tenantBills.map((bill, i) => (
-                <div key={i} className="flex justify-between border p-3 rounded-lg">
-                  <div>
-                    <p className="font-medium">{bill.tenantName || bill.name}</p>
-                    <p className="text-sm text-muted-foreground">{bill.acUser ? "AC User" : "Non-AC User"}</p>
-                  </div>
-                  <div className="font-semibold">₹{Number(bill.amount ?? bill.tenantAmount ?? 0).toFixed(2)}</div>
-                </div>
-              ))}
-            </div>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline" className="rounded-lg">Close</Button></DialogClose>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <EbBillDialog
+        open={billOpen}
+        onOpenChange={setBillOpen}
+        billRoom={billRoom}
+        tenantBills={tenantBills}
+      />
 
-      {/* ── Upload Dialog */}
-      <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
-        <DialogContent className="rounded-2xl p-0 [&>button]:hidden">
-          <div className="relative p-6">
-            <DialogClose asChild>
-              <button
-                type="button"
-                aria-label="Close"
-                className="absolute right-4 top-4 z-10 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-              </button>
-            </DialogClose>
-            <DialogHeader>
-              <DialogTitle>{isFlatMode ? "Upload Bulk Flat Reading" : "Upload Bulk Room Reading"}</DialogTitle>
-              <DialogDescription>
-                {isFlatMode
-                  ? "Upload an Excel file with RoomNumber, Previous, Current, AcPrevious, AcCurrent, EbRate columns. Every room of the same flat must carry the same Previous/Current (shared flat meter)."
-                  : isRoomMode
-                    ? "Upload an Excel file with RoomNumber, Previous, Current, EbRate columns."
-                    : "Upload an Excel file with RoomNumber, Previous, Current, AcPrevious, AcCurrent, EbRate columns."}
-              </DialogDescription>
-            </DialogHeader>
-            <Input className="rounded-lg" type="file" accept=".xlsx, .xls" aria-label="Upload EB readings Excel file" onChange={handleFileUpload} />
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline" className="rounded-lg">Cancel</Button></DialogClose>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <EbUploadDialog
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        isFlatMode={isFlatMode}
+        isRoomMode={isRoomMode}
+        onFileUpload={handleFileUpload}
+      />
 
-      <Dialog open={!!confirmState} onOpenChange={(open) => { if (!open) setConfirmState(null); }}>
-        <DialogContent className="max-w-sm rounded-2xl [&>button]:hidden">
-          <DialogHeader>
-            <DialogTitle>{confirmState?.title}</DialogTitle>
-            {confirmState?.description && (
-              <DialogDescription>{confirmState.description}</DialogDescription>
-            )}
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" className="rounded-lg" onClick={() => setConfirmState(null)}>Cancel</Button>
-            <Button
-              variant={confirmState?.danger ? "destructive" : "default"}
-              className={confirmState?.danger ? "rounded-lg bg-red-600 hover:bg-red-700 text-white" : "rounded-lg"}
-              onClick={() => {
-                const action = confirmState?.onConfirm;
-                setConfirmState(null);
-                action?.();
-              }}
-            >
-              {confirmState?.confirmLabel ?? "OK"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <EbConfirmDialog
+        state={confirmState}
+        onClose={() => setConfirmState(null)}
+      />
 
     </div>
   );

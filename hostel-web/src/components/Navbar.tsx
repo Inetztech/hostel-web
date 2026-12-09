@@ -76,17 +76,6 @@ export default function Navbar({ onNavClick }: NavbarProps) {
           >
             For Hostel Owners
           </button>
-          <button
-            onClick={() => {
-              setMobileMenuOpen(false);
-              navigate("/verification-network");
-            }}
-            className={`hover:text-[#00AEEF] transition-colors py-1 cursor-pointer ${
-              location.pathname === "/verification-network" ? "text-[#00AEEF] font-bold" : ""
-            }`}
-          >
-            Verification Network
-          </button>
           {/* <button
             onClick={() => handleLinkClick("solutions")}
             className="hover:text-[#00AEEF] transition-colors py-1"
@@ -155,17 +144,6 @@ export default function Navbar({ onNavClick }: NavbarProps) {
               }`}
             >
               For Hostel Owners
-            </button>
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                navigate("/verification-network");
-              }}
-              className={`py-2 hover:text-[#00AEEF] text-left ${
-                location.pathname === "/verification-network" ? "text-[#00AEEF] font-bold" : ""
-              }`}
-            >
-              Verification Network
             </button>
             <button
               onClick={() => {
