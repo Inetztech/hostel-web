@@ -1,278 +1,230 @@
-import { useEffect, useState } from "react";
-import { getDashboard } from "@/lib/store";
-
-import { Card, CardContent } from "@/components/ui/card";
-
+import { useEffect, useRef, useState } from "react";
+import { getBranchId, getDashboard, getUserRole } from "@/lib/store";
+import api from "@/lib/api";
+import { RefreshCw } from "lucide-react";
 import {
-  Building2,
-  Users,
-  Zap,
-  IndianRupee,
-  BedDouble,
-  AlertTriangle,
-  GitBranch,
-} from "lucide-react";
+  GlobalDashboard,
+  TenantDashboard,
+  TenantDetail,
+  TenantFinancials,
+  ZERO_FINANCIALS,
+  ZERO_TENANT_FINANCIALS,
+  computeTenantFinancials,
+  computeWardenFinancials,
+  fetchAll,
+  sumTenantPending,
+} from "@/components/dashboard/dashboardHelpers";
+import {
+  AdminDashboard,
+  TenantDashboardView,
+  WardenDashboard,
+} from "@/components/dashboard/DashboardViews";
+
+export type { TenantDetail };
 
 const Dashboard = () => {
-  const [data, setData] = useState<any>(null);
+  const [globalData, setGlobalData] = useState<GlobalDashboard | null>(null);
+  const [tenantData, setTenantData] = useState<TenantDashboard | null>(null);
+  const [wardenFin, setWardenFin] = useState(ZERO_FINANCIALS);
+  const [tenantFin, setTenantFin] = useState<TenantFinancials>(ZERO_TENANT_FINANCIALS);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const hasFetched = useRef(false);
 
-  /* =========================
-     LOAD DASHBOARD
-  ========================= */
+  const role = getUserRole();
+  const branchId = getBranchId();
+  const userName =
+    sessionStorage.getItem("userName") ??
+    sessionStorage.getItem("name") ??
+    sessionStorage.getItem("user_name") ??
+    "";
+
   const loadDashboard = async () => {
+    setLoading(true);
+    setError(null);
+
     try {
-      const res = await getDashboard();
-      setData(res);
-    } catch (err) {
-      console.error("Dashboard load failed", err);
+      if (role === "TENANT") {
+        try {
+          const res = await api.get("/dashboard/tenant");
+          const data = res.data?.data ?? res.data ?? null;
+          if (!data) throw new Error("Empty response");
+          setTenantData(data);
+
+          const tenantExtra = Math.max(0, Number(data.tenantPendingAmount ?? 0));
+          const tenantId =
+            data.tenantId ??
+            Number(sessionStorage.getItem("tenantId") ?? sessionStorage.getItem("userId") ?? 0);
+
+          if (tenantId) {
+            try {
+              const fin = await computeTenantFinancials(tenantId, tenantExtra);
+              setTenantFin(fin);
+            } catch {
+              setTenantFin({
+                currentMonthPaid: data.currentMonthPaid ?? 0,
+                currentMonthPending: (data.currentMonthPending ?? 0) + tenantExtra,
+                overallPaid: data.overallPaid ?? 0,
+                overallPending: (data.overallPending ?? 0) + tenantExtra,
+              });
+            }
+          } else {
+            setTenantFin({
+              currentMonthPaid: data.currentMonthPaid ?? 0,
+              currentMonthPending: (data.currentMonthPending ?? 0) + tenantExtra,
+              overallPaid: data.overallPaid ?? 0,
+              overallPending: (data.overallPending ?? 0) + tenantExtra,
+            });
+          }
+        } catch (err: any) {
+          const status = err?.response?.status;
+          setError(
+            status === 403
+              ? "Access denied. Please log out and log in again."
+              : status === 404
+              ? "Tenant profile not found. Contact your admin."
+              : "Failed to load dashboard. Please refresh."
+          );
+        }
+        return;
+      }
+
+      try {
+        const res: GlobalDashboard = await getDashboard();
+
+        if (role === "WARDEN" && branchId) {
+          const bd = res.branches?.find((b) => Number(b.branchId) === Number(branchId));
+          const occupied = bd ? bd.activeTenants ?? 0 : 0;
+
+          setGlobalData({
+            ...res,
+            totalRooms: bd?.rooms ?? 0,
+            totalBeds: bd?.beds ?? 0,
+            occupiedBeds: occupied,
+            availableBeds: (bd?.beds ?? 0) - occupied,
+            activeTenants: bd?.activeTenants ?? 0,
+            totalUnits: bd?.ebUnits ?? 0,
+            rentCollected: 0,
+            pendingDues: 0,
+            overallCollected: 0,
+            overallPending: 0,
+            rentOnlyCollected: 0,
+            ebOnlyCollected: 0,
+            rentOnlyPending: 0,
+            ebOnlyPending: 0,
+            overallRentCollected: 0,
+            overallEBCollected: 0,
+            overallRentPending: 0,
+            overallEBPending: 0,
+            unpaidCount: res.unpaidCount ?? 0,
+            branches: bd ? [bd] : [],
+            unitName: bd?.branchName ?? "",
+          });
+
+          try {
+            const fin = await computeWardenFinancials(Number(branchId));
+            setWardenFin(fin);
+          } catch {
+            if (bd) {
+              setWardenFin({
+                currentCollected: bd.collected ?? 0,
+                currentPending: bd.pending ?? 0,
+                overallCollected: bd.overallCollected ?? bd.collected ?? 0,
+                overallPending: bd.overallPending ?? bd.pending ?? 0,
+              });
+            }
+          }
+          return;
+        }
+
+        let tenantPendingTotal = 0;
+        try {
+          const allTenants = await fetchAll("/tenants");
+          tenantPendingTotal = sumTenantPending(allTenants);
+        } catch {
+          tenantPendingTotal = 0;
+        }
+
+        setGlobalData({
+          ...res,
+          pendingDues: (res.pendingDues ?? 0) + tenantPendingTotal,
+          overallPending: (res.overallPending ?? 0) + tenantPendingTotal,
+        });
+      } catch (err: any) {
+        const status = err?.response?.status;
+        setError(
+          status === 403
+            ? "Access denied. Please log out and log in again."
+            : "Failed to load dashboard. Please refresh."
+        );
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
+    if (hasFetched.current) return;
+    hasFetched.current = true;
     loadDashboard();
   }, []);
 
-  if (!data) return null;
-
-  /* =========================
-     STATS CARDS (FROM API)
-  ========================= */
-
-  const stats = [
-    {
-      label: "Total Branches",
-      value: data.totalBranches,
-      sub: "Active hostel units",
-      icon: GitBranch,
-      color: "text-indigo-600",
-    },
-    {
-      label: "Total Rooms",
-      value: data.totalRooms,
-      sub: "All branches combined",
-      icon: Building2,
-      color: "text-primary",
-    },
-    {
-      label: "Total Beds",
-      value: data.totalBeds,
-      sub: `${data.occupiedBeds} Occupied · ${data.availableBeds} Available`,
-      icon: BedDouble,
-      color: "text-info",
-    },
-    {
-      label: "Active Tenants",
-      value: data.activeTenants,
-      sub: "Currently staying",
-      icon: Users,
-      color: "text-accent",
-    },
-    {
-      label: "EB Units",
-      value: data.totalUnits.toLocaleString(),
-      sub: "Current Month",
-      icon: Zap,
-      color: "text-warning",
-    },
-    {
-      label: "Rent Collected",
-      value: `₹${data.rentCollected.toLocaleString()}`,
-      sub: "Current Month",
-      icon: IndianRupee,
-      color: "text-success",
-    },
-    {
-      label: "Pending Dues",
-      value: `₹${data.pendingDues.toLocaleString()}`,
-      sub: `${data.unpaidCount} unpaid`,
-      icon: AlertTriangle,
-      color: "text-destructive",
-    },
-  ];
-
-  return (
-    <div>
-      {/* HEADER */}
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold tracking-tight">
-          Dashboard
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Hostel overview
-        </p>
+  if (loading) {
+    return (
+      <div role="status" className="flex items-center justify-center py-24 text-sm text-gray-600 gap-2">
+        <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Loading dashboard…
       </div>
+    );
+  }
 
-      {/* ================= STATS ================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-8">
-        {stats.map((stat) => (
-          <Card key={stat.label} className="border shadow-none">
-            <CardContent className="pt-5 pb-4 px-5">
-              <div className="flex justify-between">
-                <div>
-                  <p className="text-xs font-semibold uppercase text-muted-foreground">
-                    {stat.label}
-                  </p>
-                  <p className="text-2xl font-bold mt-1">
-                    {stat.value}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {stat.sub}
-                  </p>
-                </div>
-
-                <div className="h-10 w-10 rounded border bg-muted/50 flex items-center justify-center">
-                  <stat.icon className={`h-4 w-4 ${stat.color}`} />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+  if (error) {
+    return (
+      <div role="alert" className="flex flex-col items-center justify-center py-24 gap-3">
+        <p className="text-sm text-destructive font-medium">{error}</p>
+        <button
+          onClick={() => {
+            hasFetched.current = false;
+            loadDashboard();
+          }}
+          className="inline-flex items-center gap-1.5 text-xs text-gray-600 underline underline-offset-2 hover:text-foreground transition-colors"
+        >
+          <RefreshCw className="h-3 w-3" aria-hidden="true" /> Try again
+        </button>
       </div>
+    );
+  }
 
-      {/* ================= BRANCH STATS ================= */}
-
-      {/* ROOMS BY BRANCH */}
-      <div className="mt-10">
-        <h2 className="text-lg font-semibold mb-4">
-          Rooms by Branch
-        </h2>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.branches.map((b: any) => (
-            <Card key={b.branchId}>
-              <CardContent className="p-5 flex justify-between items-center">
-                <div>
-                  <p className="text-sm text-muted-foreground">
-                    {b.branchName}
-                  </p>
-                  <p className="text-2xl font-bold">{b.rooms}</p>
-                </div>
-                <Building2 className="h-5 w-5 text-primary" />
-              </CardContent>
-            </Card>
-          ))}
+  if (role === "TENANT") {
+    if (!tenantData) {
+      return (
+        <div className="flex items-center justify-center py-24 text-sm text-muted-foreground">
+          No tenant data found. Contact your admin.
         </div>
+      );
+    }
+    return <TenantDashboardView data={tenantData} financials={tenantFin} />;
+  }
+
+  if (!globalData) {
+    return (
+      <div className="flex items-center justify-center py-24 text-sm text-muted-foreground">
+        No dashboard data found.
       </div>
-      <div className="mt-10">
-        <h2 className="text-lg font-semibold mb-4">
-          Beds by Branch
-        </h2>
+    );
+  }
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.branches.map((b: any) => (
-            <Card key={b.branchId}>
-              <CardContent className="p-5 flex justify-between items-center">
-                <div>
-                  <p className="text-sm text-muted-foreground">
-                    {b.branchName}
-                  </p>
-                  <p className="text-2xl font-bold">{b.beds}</p>
-                </div>
-                <BedDouble className="h-5 w-5 text-primary" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
+  if (role === "WARDEN") {
+    return (
+      <WardenDashboard
+        data={globalData}
+        userName={userName}
+        branchId={branchId ? Number(branchId) : null}
+        financials={wardenFin}
+      />
+    );
+  }
 
-      <div className="mt-10">
-        <h2 className="text-lg font-semibold mb-4">
-          Active Tenants by Branch
-        </h2>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.branches.map((b: any) => (
-            <Card key={b.branchId}>
-              <CardContent className="p-5 flex justify-between items-center">
-                <div>
-                  <p className="text-sm text-muted-foreground">
-                    {b.branchName}
-                  </p>
-                  <p className="text-2xl font-bold">
-                    {b.activeTenants}
-                  </p>
-                </div>
-                <Users className="h-5 w-5 text-primary" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-10">
-        <h2 className="text-lg font-semibold mb-4">
-          EB Units by Branch
-        </h2>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.branches.map((b: any) => (
-            <Card key={b.branchId}>
-              <CardContent className="p-5 flex justify-between items-center">
-                <div>
-                  <p className="text-sm text-muted-foreground">
-                    {b.branchName}
-                  </p>
-                  <p className="text-2xl font-bold">
-                    {b.ebUnits}
-                  </p>
-                </div>
-                <Zap className="h-5 w-5 text-warning" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-10">
-        <h2 className="text-lg font-semibold mb-4">
-          Rent Collected by Branch
-        </h2>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.branches.map((b: any) => (
-            <Card key={b.branchId}>
-              <CardContent className="p-5 flex justify-between items-center">
-                <div>
-                  <p className="text-sm text-muted-foreground">
-                    {b.branchName}
-                  </p>
-                  <p className="text-2xl font-bold">
-                    ₹{b.collected.toLocaleString()}
-                  </p>
-                </div>
-                <IndianRupee className="h-5 w-5 text-green-600" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-10">
-        <h2 className="text-lg font-semibold mb-4">
-          Pending Amount by Branch
-        </h2>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.branches.map((b: any) => (
-            <Card key={b.branchId}>
-              <CardContent className="p-5 flex justify-between items-center">
-                <div>
-                  <p className="text-sm text-muted-foreground">
-                    {b.branchName}
-                  </p>
-                  <p className="text-2xl font-bold text-red-600">
-                    ₹{b.pending.toLocaleString()}
-                  </p>
-                </div>
-                <AlertTriangle className="h-5 w-5 text-red-600" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-
-    </div>
-  );
+  return <AdminDashboard data={globalData} userName={userName} />;
 };
 
 export default Dashboard;
